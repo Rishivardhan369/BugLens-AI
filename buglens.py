@@ -218,6 +218,7 @@ table{width:100%;table-layout:fixed;text-align:left;border-collapse:collapse;fon
 td,th{padding:6px 8px;border-bottom:1px solid #dfe5ee;vertical-align:top}th{color:#526782;background:#f4f7fc}
 #inbox,#past{display:grid;gap:6px;max-height:280px;overflow:auto;margin-top:12px}
 #inbox button,#past button{text-align:left;font-size:13px}
+#dark{color:#fff;background:#263752;border:1px solid #7384a0}#dark:hover{background:#385278}
 #tray{margin:0 0 14px}#tray[open] summary{margin-bottom:12px}
 body.dark{background:#101828;color:#e1e8fa;color-scheme:dark}
 .dark :is(article,details,button:not(.primary),input,textarea,select,th,code){background:#19263b;color:#e1e8fa;border-color:#40516a}
@@ -227,9 +228,9 @@ body.dark{background:#101828;color:#e1e8fa;color-scheme:dark}
 <header><nav><div class="logo"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10" cy="10" r="7.5"/><path d="M16 16l6 6M7 10l2 2 4-4"/></svg></div><strong class="brand">BugLens AI</strong><small> / &nbsp; Maintainer workspace</small><span class="badge right ok">Read-only</span><button id="dark" style="padding:5px 9px">Dark</button></nav></header>
 <main><div class="row hero"><div><h1>Issue review desk</h1><p class="muted">Compare reports, check the evidence and prepare a reply.</p></div><select id="mode" class="right" aria-label="Analysis mode"><option value="demo">Local demo</option><option value="github">GitHub · no AI keys</option><option value="live">Live · Nebius + Tavily</option></select></div>
 <div class="grid"><div>
-<details id="tray"><summary>Browse open GitHub issues</summary>
+<details id="tray" open><summary>Browse open GitHub issues</summary>
 <div class="row"><input class="flex" aria-label="Repository name" id="browse" placeholder="owner/repo" value="pallets/flask"><button id="load">Load issues</button></div>
-<p class="muted" id="msg">Public repositories only. No API keys needed.</p><div id="inbox"></div></details>
+<p class="muted" id="msg">Click Load issues, select a report, then click Analyse issue. No keys needed.</p><div id="inbox"></div></details>
 <article><div class="row"><h2>Issue report</h2><select id="sample" aria-label="Sample issue" class="right"><option value="export">Sample · CSV export</option><option value="sync">Sample · Missing details</option><option value="theme">Sample · Environment</option><option value="">Custom issue</option></select></div>
 <label for="url">Public GitHub issue</label><div class="row"><input id="url" class="flex" placeholder="https://github.com/owner/repo/issues/42"><button id="fetch">Import</button></div>
 <label for="repo">Repository · optional</label><input id="repo" placeholder="owner/repo">
@@ -265,7 +266,7 @@ let o=await r.json();if(!r.ok)throw Error(o.error);return o}
 function draw(d){
 last=d; $('output').hidden=false;
 for(let k of ['label','reason'])put(k,d[k]);
-put('engine',d.mode);put('log',Object.entries(d.status).map(([k,v])=>k+' · '+v).join('   /   '));
+put('engine',$('mode').value==='demo'?'Demo · local rules':$('mode').value==='github'?'GitHub · local rules':d.mode);put('log',Object.entries(d.status).map(([k,v])=>k+' · '+v).join('   /   '));
 let n=Object.values(d.checks).filter(Boolean).length;put('count',n+' / 5 detected');
 $('checks').replaceChildren(...Object.entries(d.checks).map(([k,v])=>node('span',(v?'✓ ':'? ')+k,'badge '+(v?'ok':'warn'))));
 $('questions').replaceChildren(...d.questions.map(q=>node('li',q)));
@@ -325,7 +326,7 @@ put('msg',items.length+' issues from the latest 30 updated items. Sorted by deta
 for(let item of items){
 let b=node('button','#'+item.number+' · '+item.title);
 b.append(node('div',item.checks+'/5 details · '+item.comments+' comments','muted'));
-b.onclick=async()=>{if(busy)return;$('url').value=item.url;$('mode').value='github';notice();await act(true);if(source===item.url)$('tray').open=false};
+b.onclick=async()=>{if(busy)return;$('url').value=item.url;$('mode').value='github';notice();await act(true);if(source===item.url){$('tray').open=false;put('status','Imported from GitHub. Click Analyse issue to compare reports.')}};
 $('inbox').append(b)}
 }catch(e){put('msg',e.message)}finally{busy=false;$('load').disabled=false}
 };
