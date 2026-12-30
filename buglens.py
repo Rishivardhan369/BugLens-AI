@@ -142,3 +142,143 @@ def triage(d):
     mode='Nebius' if result else 'Local rules'
     return dict(issue=issue,refs=refs,checks=scan(body),status=status,mode=mode,
                 **(result or local(title,body,refs)))
+
+PAGE=r"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BugLens AI · Review desk</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6fa;color:#192337;font:14px/1.55 system-ui,sans-serif}header{background:#111b30;color:white}
+nav,main{max-width:1250px;margin:auto;padding:0 4%}nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}nav{height:74px}
+.logo{background:#aff3d2;color:#112b30;border-radius:12px;padding:7px;display:flex}strong.brand{font-size:21px;letter-spacing:-1px}
+.right{margin-left:auto}small,.muted{color:#687388;font-size:13px}nav small{color:#c8d2e5}
+h1,h2,h3,p{margin:0}h1{font-size:32px;letter-spacing:-1.3px}h2{font-size:17px;letter-spacing:-.4px}h3,.cap{font:bold 11px/1.6 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.2px;color:#596782}
+main{padding-bottom:50px}.hero{margin:30px 0 22px}.grid{display:grid;grid-template-columns:minmax(0, .92fr) minmax(0,1.2fr);gap:21px;align-items:start}
+article,details{background:white;border:1px solid #dee3ed;box-shadow:0 3px 8px #20306005;border-radius:17px;padding:22px;min-width:0;overflow-wrap:anywhere}
+article+article,details{margin-top:16px}
+input,textarea,button,select{font:inherit;color:inherit;border:1px solid #d6ddea;background:white;border-radius:9px;padding:10px 12px;min-width:0}
+input,textarea{width:100%;display:block}textarea{resize:vertical;line-height:1.6}input:focus,textarea:focus,button:focus-visible{outline:2px solid #597bed}
+button,select,summary{cursor:pointer;font-weight:600}button:hover,select:hover{border-color:#576eac}button:disabled{opacity:.5;cursor:wait}
+button.primary{background:#3757d5;color:white;border:none;width:100%;font-weight:650;padding:13px;margin:14px 0 8px}
+label{display:block;margin:14px 0 6px;font-size:13px;font-weight:600}.flex{flex:1}
+hr{border:none;border-top:1px solid #e7eaf2;margin:18px 0}
+.badge{display:inline-block;border-radius:6px;padding:4px 9px;font-size:12px;font-weight:650;background:#eaf0ff;color:#364fb6}
+.ok{color:#14684e;background:#e1f7ee}.warn{color:#925008;background:#fff0d7}
+#label{font-size:25px;letter-spacing:-.9px;margin:10px 0 6px}
+#reason{font-size:15px;line-height:1.7}
+#checks{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}#refs section{padding:13px 0;border-bottom:1px solid #edf0f6}
+section p{margin:6px 0;color:#56627c}a{color:#3550be;text-decoration:none}a:hover{text-decoration:underline}
+#status{color:#a24a13;font-weight:550;margin:8px 0}#log{margin:6px 0;color:#53637a}#reply{margin:12px 0}
+#questions{padding-left:20px;margin-bottom:0}#questions li{padding:3px 0}
+summary{color:#344eac}details p{margin-top:10px}code{background:#edf1f8;padding:3px}
+#sample{max-width:100%}#mode{max-width:100%}
+@media(max-width:840px){.grid{grid-template-columns:1fr}article{padding:17px}nav small{display:none}h1{font-size:26px}.hero{margin:18px 0}.right{margin-left:0}nav{height:62px}nav .right{margin-left:auto}}
+</style>
+<header><nav><div class="logo"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10" cy="10" r="7.5"/><path d="M16 16l6 6M7 10l2 2 4-4"/></svg></div><strong class="brand">BugLens AI</strong><small> / &nbsp; Maintainer workspace</small><span class="badge right ok">Read-only</span></nav></header>
+<main><div class="row hero"><div><h1>Issue review desk</h1><p class="muted">Compare reports, check the evidence and prepare a reply.</p></div><select id="mode" class="right" aria-label="Analysis mode"><option value="demo">Local demo</option><option value="live">Live · Nebius + Tavily</option></select></div>
+<div class="grid"><div>
+<article><div class="row"><h2>Issue report</h2><select id="sample" aria-label="Sample issue" class="right"><option value="export">Sample · CSV export</option><option value="sync">Sample · Missing details</option><option value="theme">Sample · Environment</option><option value="">Custom issue</option></select></div>
+<label for="url">Public GitHub issue</label><div class="row"><input id="url" class="flex" placeholder="https://github.com/owner/repo/issues/42"><button id="fetch">Import</button></div>
+<label for="repo">Repository · optional</label><input id="repo" placeholder="owner/repo">
+<label for="title">Title</label><input id="title" maxlength="200">
+<label for="body">Description</label><textarea rows="9" id="body" maxlength="6000"></textarea>
+<button id="run" class="primary">Analyse issue &nbsp; →</button><small id="notice"></small><div role="status" id="status"></div>
+</article>
+<details id="setup"><summary>Connect Nebius and Tavily</summary><p id="keyinfo"></p><p>In the folder containing buglens.py, create a plain text file named <code>.env</code> with these two lines. Replace the placeholders locally and restart the app.</p><pre>NEBIUS_API_KEY=your_key
+TAVILY_API_KEY=your_key</pre><p>Optional third line for your model ID<br><code>NEBIUS_MODEL=your_model_id</code></p><p>Keep this file private. Never commit it. Live requests may use provider credits.</p></details>
+</div>
+<div id="output" aria-live="polite">
+<article><div class="row"><h3>Triage suggestion</h3><span id="engine" class="badge right"></span></div><h2 id="label"></h2><p id="reason"></p><div id="log"></div>
+<hr><div class="row"><h3>Report completeness</h3><strong class="right" id="count"></strong></div><div id="checks"></div><small>Keyword checks only. No code executed or bug reproduced.</small>
+<hr><h3>Questions for the reporter</h3><ul id="questions"></ul></article>
+<article><div class="row"><h2>Evidence</h2><span class="badge right" id="num"></span></div><div id="refs"></div><small>Overlap compares title words. It does not measure certainty.</small></article>
+<article><div class="row"><h2>Draft reply</h2><button class="right" id="copy">Copy reply</button></div><textarea id="reply" aria-label="Editable draft" rows="5"></textarea><div class="row"><small>Review before sharing. Nothing is posted.</small><button id="save" class="right">Export review ↓</button></div></article>
+</div></div></main>
+<script>
+const $=id=>document.getElementById(id),put=(id,s)=>$(id).textContent=s;
+const samples={
+export:['CSV export drops accented names','Version 2.3.1 on Windows 11.\n\nSteps to reproduce\n1. Create a contact named José.\n2. Export contacts to CSV.\n3. Open the file in a text editor.\n\nExpected: José\nActual: Jos?\nThe same export works on Linux.'],
+sync:['Sync fails after update','I updated yesterday and now sync fails.'],
+theme:['Theme resets on startup','Dark mode works on macOS but resets on Windows 11. Version 1.2.0. Steps: choose dark mode, close and reopen. Expected dark mode. Actual light mode.']};
+let last,source='',busy=false,ready=false;
+function node(tag,s,cls=''){let el=document.createElement(tag);el.textContent=s;el.className=cls;return el}
+function invalidate(){last=null;$('output').hidden=true;put('status','Report changed. Analyse to update the review.')}
+function fill(){let a=samples[$('sample').value]||['',''];$('url').value=$('repo').value=source='';$('title').value=a[0];$('body').value=a[1];invalidate()}
+function notice(){put('notice',$('mode').value==='live'?'Public data only. Sends the report to Nebius and search terms to Tavily and GitHub. Remove sensitive data first.':'Local rules only. Example sources are fictional. Import contacts GitHub.')}
+async function api(path,data){
+let r=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+let o=await r.json();if(!r.ok)throw Error(o.error);return o}
+function draw(d){
+last=d; $('output').hidden=false;
+for(let k of ['label','reason'])put(k,d[k]);
+put('engine',d.mode);put('log',Object.entries(d.status).map(([k,v])=>k+' · '+v).join('   /   '));
+let n=Object.values(d.checks).filter(Boolean).length;put('count',n+' / 5 detected');
+$('checks').replaceChildren(...Object.entries(d.checks).map(([k,v])=>node('span',(v?'✓ ':'? ')+k,'badge '+(v?'ok':'warn'))));
+$('questions').replaceChildren(...d.questions.map(q=>node('li',q)));
+$('reply').value=d.reply;put('num',d.refs.length+' sources');$('refs').replaceChildren();
+if(!d.refs.length)$('refs').append(node('p','No supporting sources retrieved. Treat the suggestion as unverified.'));
+d.refs.forEach((r,i)=>{
+let s=node('section',''),a=node(r.url?'a':'strong','['+(i+1)+'] '+r.title);
+if(r.url){a.href=r.url;a.target='_blank';a.rel='noopener noreferrer'}
+s.append(a,node('p',r.text),node('span',r.score+'% title overlap','badge'));
+if(d.citations.includes(i+1))s.append(' ',node('span','Used in suggestion','badge ok'));
+if(!r.url)s.append(' ',node('span','Fictional','badge warn'));
+$('refs').append(s)
+})}
+async function act(importing=false){
+if(busy)return;
+let live=$('mode').value==='live';
+if(!importing&&live&&!ready){$('setup').open=true;put('status','Add your keys locally, then restart.');return}
+busy=true;invalidate();put('status',importing?'Reading GitHub…':live?'Searching sources and preparing a review…':'Analysing…');
+const controls=document.querySelectorAll('input,select,button,textarea');controls.forEach(e=>e.disabled=true);
+try{
+let d=await api(importing?'import':'analyse',{url:importing?$('url').value:source,live,repo:$('repo').value,title:$('title').value,body:$('body').value,sample:$('sample').value});
+if(importing){source=d.url;for(let k of ['repo','title','body'])$(k).value=d[k];$('sample').value='';put('status','Imported. Review the report before analysing.')}
+else{draw(d);put('status',Object.values(d.status).some(v=>v!=='OK')?'Partial result. Check the provider status under the suggestion.':'')}
+}catch(e){put('status',e.message)}finally{busy=false;controls.forEach(e=>e.disabled=false)}}
+$('run').onclick=()=>act();$('fetch').onclick=()=>act(true);
+$('mode').onchange=()=>{notice();invalidate();if(!ready&&$('mode').value==='live')$('setup').open=true};
+$('sample').onchange=fill;
+for(let k of ['repo','title','body'])$(k).oninput=()=>{$('sample').value='';invalidate()};
+$('url').oninput=()=>{invalidate();put('status','Click Import to load this URL before analysing.')};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('reply').value);put('copy','Copied ✓');setTimeout(()=>put('copy','Copy reply'),1700)}catch{$('reply').select();put('copy','Press Ctrl+C')}};
+$('save').onclick=()=>{if(!last)return;let a=node('a','');a.download='buglens-review.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({...last,url:source,reply:$('reply').value,verified:false},null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+fill();notice();act();api('config',{}).then(d=>{ready=d.ready;put('keyinfo',d.message)}).catch(()=>put('keyinfo','Server unavailable.'));
+</script></html>"""
+
+class Desk(BaseHTTPRequestHandler):
+    def send(self,code,obj=None):
+        data=(PAGE if obj is None else json.dumps(obj)).encode()
+        self.send_response(code)
+        self.send_header('Content-Type',('text/html' if obj is None else 'application/json')+'; charset=utf-8')
+        self.send_header('Cache-Control','no-store')
+        self.send_header('X-Frame-Options','DENY')
+        self.send_header('Content-Length',str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+    def do_GET(self):
+        if self.path=='/': self.send(200)
+        else: self.send(404,dict(error='Unknown route'))
+    def do_POST(self):
+        host='127.0.0.1:'+str(self.server.server_port)
+        if self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host or self.headers.get('Content-Type')!='application/json':
+            return self.send(403,dict(error='Use the local app URL.'))
+        try:
+            size=int(self.headers.get('Content-Length',0))
+            if not 0<size<60000: raise ValueError('Invalid request size.')
+            d=json.loads(self.rfile.read(size))
+            if self.path=='/config':
+                out=dict(ready=all(keys()),message=' · '.join(k+(' configured' if v else ' missing') for k,v in zip(['Nebius','Tavily'],keys())))
+            elif self.path=='/import': out=read_issue(d['url'])
+            elif self.path=='/analyse': out=triage(d)
+            else: return self.send(404,dict(error='Unknown route'))
+            self.send(200,out)
+        except HTTPError as exc: self.send(400,dict(error='GitHub HTTP %d. Check the public URL or rate limit.'%exc.code))
+        except ValueError as exc: self.send(400,dict(error=str(exc)[:150]))
+        except Exception: self.send(400,dict(error='Could not complete request. Check connectivity and inputs.'))
+
+if __name__=='__main__':
+    with ThreadingHTTPServer(('127.0.0.1',0),Desk) as server:
+        address='http://127.0.0.1:'+str(server.server_port)
+        print('BugLens AI',address,'| Ctrl+C to stop',flush=True)
+        if '--no-browser' not in sys.argv: webbrowser.open(address)
+        try: server.serve_forever()
+        except KeyboardInterrupt: pass
