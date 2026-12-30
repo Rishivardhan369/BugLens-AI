@@ -8,13 +8,78 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 for line in Path(__file__).with_name('.env').read_text(encoding='utf8').splitlines() if Path(__file__).with_name('.env').exists() else []:
     key, _, value = line.partition('=')
-    if key.strip() in ('NEBIUS_API_KEY','TAVILY_API_KEY','NEBIUS_MODEL'):
+    if key.strip() in ('NEBIUS_API_KEY','TAVILY_API_KEY','NEBIUS_MODEL','BUGLENS_GITHUB_TOKEN'):
         os.environ.setdefault(key.strip(), value.strip().strip("'"+chr(34)))
 MODEL=os.getenv('NEBIUS_MODEL') or 'Qwen/Qwen3-30B-A3B-Instruct-2507'
 def keys():
     return [os.getenv(k+'_API_KEY','').strip() for k in ('NEBIUS','TAVILY')]
 
+import time
+from datetime import datetime, timezone, timedelta
+from urllib.request import build_opener, HTTPRedirectHandler
+from threading import Lock
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):
+        return None
+
+class GithubProblem(ValueError):
+    pass
+
+github_lock=Lock()
+blocked_until=0
+cache={}
+
+def ist(t):
+    return datetime.fromtimestamp(t,timezone(timedelta(hours=5,minutes=30))).strftime('%d %b %I:%M:%S %p IST')
+
+def diagnosis(exc,now):
+    h=exc.headers or {}
+    try:
+        msg=json.loads(exc.read(8192)).get('message','')
+        msg=re.sub(r'\b(?:\d{1,3}\.){3}\d{1,3}\b|[a-fA-F0-9:]*::[a-fA-F0-9:]*','[address]',clean(msg))[:170]
+    except Exception:
+        msg=''
+    reset=h.get('X-RateLimit-Reset','')
+    retry=h.get('Retry-After','')
+    until=0
+    if h.get('X-RateLimit-Remaining')=='0' and reset.isdigit() and len(reset)<=10:
+        until=int(reset)+1
+    if retry.isdigit() and len(retry)<=8:
+        until=max(until,now+int(retry))
+    limited=exc.code==429 or 'rate limit' in msg.lower() or h.get('X-RateLimit-Remaining')=='0'
+    if limited and until<=now:
+        until=now+60
+    if not msg:
+        msg='Rate limit reached.' if limited else 'No GitHub error details received. Check network access and permissions.'
+    if until>now:
+        msg+=' Wait until '+ist(until)+' before retrying.'
+    return 'GitHub HTTP '+str(exc.code)+' · '+msg,until
+
+def github_read(url):
+    global blocked_until
+    with github_lock:
+        now=time.time()
+        if url in cache and cache[url][0]>now:
+            return cache[url][1]
+        if blocked_until>now:
+            raise GithubProblem('GitHub paused until '+ist(blocked_until)+'. Use a custom report in Local demo.')
+        headers={'User-Agent':'BugLens-HTNY','Accept':'application/vnd.github+json'}
+        token=os.getenv('BUGLENS_GITHUB_TOKEN','').strip()
+        if token: headers['Authorization']='Bearer '+token
+        try:
+            with build_opener(NoRedirect).open(Request(url,headers=headers),timeout=15) as response:
+                result=json.loads(response.read(4_000_000))
+        except HTTPError as exc:
+            message,blocked_until=diagnosis(exc,time.time())
+            raise GithubProblem(message) from None
+        if len(cache)>=10: cache.pop(next(iter(cache)))
+        cache[url]=(time.time()+120,result)
+        return result
+
 def request(url, data=None, token=''):
+    if url.startswith('https://api.github.com/'):
+        return github_read(url)
     headers={'User-Agent':'BugLens-HTNY','Accept':'application/json'}
     if token:
         headers['Authorization']='Bearer '+token
@@ -155,7 +220,7 @@ def triage(d):
             status[name]='OK'
             return result
         except Exception as exc:
-            status[name]='HTTP '+str(exc.code) if isinstance(exc,HTTPError) else 'Failed or invalid response'
+            status[name]=str(exc) if isinstance(exc,GithubProblem) else 'HTTP '+str(exc.code) if isinstance(exc,HTTPError) else 'Failed or invalid response'
             return default
     if live or github:
         if repo:
@@ -219,7 +284,7 @@ td,th{padding:6px 8px;border-bottom:1px solid #dfe5ee;vertical-align:top}th{colo
 #inbox,#past{display:grid;gap:6px;max-height:280px;overflow:auto;margin-top:12px}
 #inbox button,#past button{text-align:left;font-size:13px}
 #dark{color:#fff;background:#263752;border:1px solid #7384a0}#dark:hover{background:#385278}
-#tray{margin:0 0 14px}#tray[open] summary{margin-bottom:12px}
+#msg{overflow-wrap:anywhere}#tray{margin:0 0 14px}#tray[open] summary{margin-bottom:12px}
 body.dark{background:#101828;color:#e1e8fa;color-scheme:dark}
 .dark :is(article,details,button:not(.primary),input,textarea,select,th,code){background:#19263b;color:#e1e8fa;border-color:#40516a}
 .dark :is(small,.muted,h3,a,summary,#log,section p){color:#b4c6e4}
@@ -230,7 +295,7 @@ body.dark{background:#101828;color:#e1e8fa;color-scheme:dark}
 <div class="grid"><div>
 <details id="tray" open><summary>Browse open GitHub issues</summary>
 <div class="row"><input class="flex" aria-label="Repository name" id="browse" placeholder="owner/repo" value="pallets/flask"><button id="load">Load issues</button></div>
-<p class="muted" id="msg">Click Load issues, select a report, then click Analyse issue. No keys needed.</p><div id="inbox"></div></details>
+<p class="muted" id="msg">Click Load issues, select a report, then click Analyse issue. No keys needed. GitHub results are cached for two minutes.</p><div id="inbox"></div></details>
 <article><div class="row"><h2>Issue report</h2><select id="sample" aria-label="Sample issue" class="right"><option value="export">Sample · CSV export</option><option value="sync">Sample · Missing details</option><option value="theme">Sample · Environment</option><option value="">Custom issue</option></select></div>
 <label for="url">Public GitHub issue</label><div class="row"><input id="url" class="flex" placeholder="https://github.com/owner/repo/issues/42"><button id="fetch">Import</button></div>
 <label for="repo">Repository · optional</label><input id="repo" placeholder="owner/repo">
@@ -319,7 +384,7 @@ draw(item.d);put('status','Restored earlier review. Analyse again for fresh resu
 $('dark').onclick=()=>put('dark',document.body.classList.toggle('dark')?'Light':'Dark');
 $('load').onclick=async()=>{
 if(busy)return;
-busy=true;$('load').disabled=true;$('inbox').replaceChildren();put('msg','Loading public issues…');
+busy=true;invalidate();put('status','');$('load').disabled=true;$('inbox').replaceChildren();put('msg','Loading public issues…');
 try{
 let items=await api('inbox',{repo:$('browse').value});
 put('msg',items.length+' issues from the latest 30 updated items. Sorted by details detected, then comments. Select one to import.');
@@ -328,7 +393,7 @@ let b=node('button','#'+item.number+' · '+item.title);
 b.append(node('div',item.checks+'/5 details · '+item.comments+' comments','muted'));
 b.onclick=async()=>{if(busy)return;$('url').value=item.url;$('mode').value='github';notice();await act(true);if(source===item.url){$('tray').open=false;put('status','Imported from GitHub. Click Analyse issue to compare reports.')}};
 $('inbox').append(b)}
-}catch(e){put('msg',e.message)}finally{busy=false;$('load').disabled=false}
+}catch(e){put('msg',e.message+' You can still select Custom issue in Local demo and paste a public report.')}finally{busy=false;$('load').disabled=false}
 };
 fill();notice();act();api('config',{}).then(d=>{ready=d.ready;put('keyinfo',d.message)}).catch(()=>put('keyinfo','Server unavailable.'));
 </script></html>"""
@@ -362,6 +427,7 @@ class Desk(BaseHTTPRequestHandler):
             else: return self.send(404,dict(error='Unknown route'))
             self.send(200,out)
         except HTTPError as exc: self.send(400,dict(error='GitHub HTTP %d. Check the public URL or rate limit.'%exc.code))
+        except GithubProblem as exc: self.send(400,dict(error=str(exc)))
         except ValueError as exc: self.send(400,dict(error=str(exc)[:150]))
         except Exception: self.send(400,dict(error='Could not complete request. Check connectivity and inputs.'))
 

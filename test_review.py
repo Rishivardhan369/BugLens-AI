@@ -30,3 +30,31 @@ class ReviewDesk(TestCase):
         self.assertFalse(b.triage(dict(github=True,repo='a/b',title='Loading data',url=url))['refs'])
     def test_no_mixing(self):
         with self.assertRaises(ValueError): b.triage(dict(repo='a/b',github=True,title='test',sample='export'))
+
+class GithubLimits(TestCase):
+    def check(self,headers,msg):
+        import io,json
+        err=b.HTTPError('https://api.github.com/',403,'Forbidden',headers,io.BytesIO(json.dumps({'message':msg}).encode()))
+        return b.diagnosis(err,1000)
+    def test_reset(self):
+        msg,end=self.check({'X-RateLimit-Remaining':'0','X-RateLimit-Reset':'1100'},'API rate limit exceeded for 192.0.2.2')
+        self.assertEqual(end,1101)
+        self.assertIn('IST',msg)
+        self.assertNotIn('192.0.2.2',msg)
+    def test_retry(self):
+        self.assertEqual(self.check({'Retry-After':'90'},'Secondary rate limit')[1],1090)
+    def test_permission(self):
+        msg,end=self.check({},'Resource not accessible')
+        self.assertEqual(end,0)
+        self.assertIn('Resource not accessible',msg)
+    @patch.object(b,'build_opener')
+    def test_cache(self,opener):
+        with patch.object(b,'cache',{}):
+            opener.return_value.open.return_value.__enter__.return_value.read.return_value=b'[]'
+            for i in range(2): b.request('https://api.github.com/repos/a/b/issues')
+            self.assertEqual(opener.return_value.open.call_count,1)
+    @patch.object(b,'build_opener')
+    def test_cooldown(self,opener):
+        with patch.object(b,'blocked_until',b.time.time()+10):
+            with self.assertRaises(b.GithubProblem): b.request('https://api.github.com/repos/a/c/issues')
+            opener.assert_not_called()
