@@ -58,3 +58,25 @@ class GithubLimits(TestCase):
         with patch.object(b,'blocked_until',b.time.time()+10):
             with self.assertRaises(b.GithubProblem): b.request('https://api.github.com/repos/a/c/issues')
             opener.assert_not_called()
+
+class Proposals(TestCase):
+    def test_shell_history_title(self):
+        r=b.triage(dict(title='Maintain a readline history file for the flask shell'))
+        self.assertEqual(r['label'],'Feature request')
+        self.assertIn('Proposed change',r['checks'])
+        self.assertIn('history',r['reply'])
+        self.assertNotIn('operating system',r['reply'])
+    def test_regression(self):
+        r=b.triage(dict(title='Add contact button crashes on save'))
+        self.assertIn('Environment',r['checks'])
+        self.assertNotEqual(r['label'],'Feature request')
+    def test_body(self):
+        r=b.triage(dict(title='Theme picker',body='Please add more themes so that I can see menus.'))
+        self.assertTrue(r['checks']['Use case'])
+        self.assertNotIn('version',r['reply'])
+    @patch.object(b,'request',return_value=dict(items=[]))
+    def test_query(self,_):
+        r=b.triage(dict(title='Add a theme picker',repo='a/b',github=True))
+        self.assertEqual(r['refs'],[])
+        self.assertEqual(len(r['searches']),1)
+        self.assertEqual(r['status']['GitHub'],'OK')
