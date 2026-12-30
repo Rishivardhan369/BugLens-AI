@@ -80,3 +80,33 @@ class Proposals(TestCase):
         self.assertEqual(r['refs'],[])
         self.assertEqual(len(r['searches']),1)
         self.assertEqual(r['status']['GitHub'],'OK')
+
+class RegressionReview(TestCase):
+    report=dict(title='GitHub environments: every remote client connection is read-only since 1.151.0 ("This connection is read-only")',
+                repo='microsoft/vscode',url='https://github.com/microsoft/vscode/issues/353796',github=True)
+    @patch.object(b,'request')
+    def test_incidental_matches(self,req):
+        titles=['Ensure Automation run on remote scenarios regardless of client connection',
+                'Copilot Chat cannot send messages in offline remote environments',
+                'GitHub Mobile cannot drive GitHub Environments agent sessions',
+                'Unable to select Dev Container from Agents Window']
+        req.side_effect=[dict(items=[dict(html_url=self.report['url'])]),dict(items=[
+            dict(title=t,html_url='https://github.com/microsoft/vscode/issues/'+str(i+1),body='Different symptom') for i,t in enumerate(titles)])]
+        r=b.triage(self.report)
+        self.assertEqual(r['label'],'Possible regression')
+        self.assertIn('"This connection is read-only"',r['searches'][0])
+        self.assertEqual(r['excluded'],4)
+        self.assertEqual(r['refs'],[])
+        self.assertIn('remote host',r['reply'])
+    @patch.object(b,'request')
+    def test_exact_message(self,req):
+        req.return_value=dict(items=[dict(title='Unable to type',html_url='https://github.com/microsoft/vscode/issues/2',body='x '*500+'This connection is read-only')])
+        r=b.triage(self.report)
+        self.assertTrue(r['refs'][0]['phrase_match'])
+        self.assertEqual(req.call_count,1)
+        self.assertIn('This connection is read-only',r['refs'][0]['text'])
+    def test_known_good(self):
+        r=b.regression('Editor freezes since 3.0','Last known good build 2.8')
+        self.assertNotIn('last worked',r['reply'])
+    def test_no_version_boundary(self):
+        self.assertIsNone(b.regression('Version 1.2.3 on Windows',''))
