@@ -1,8 +1,8 @@
 """BugLens AI • Python 3.9+ • run python buglens.py"""
-import json, os, re, sys, webbrowser, threading
+import json, os, re, sys, webbrowser
 from pathlib import Path
 from urllib.request import Request, urlopen
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 from urllib.error import HTTPError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -105,6 +105,8 @@ no secrets, no promises, no unsupported claims).""" % LABELS
 
 def triage(d):
     title,body,repo=[clean(d.get(k,'')).strip()[:n] for k,n in [('title',200),('body',6000),('repo',120)]]
+    if d.get('live') and d.get('sample'):
+        raise ValueError('Use a public GitHub issue or enter a custom report for live analysis.')
     if not title: raise ValueError('Enter an issue title.')
     if repo and not re.fullmatch(r'[\w-]+/[\w.-]+',repo): raise ValueError('Repository should look like owner/project.')
     issue=dict(title=title,body=body,repo=repo)
@@ -131,7 +133,9 @@ def triage(d):
             sources+=attempt('GitHub',related,[])
         def search():
             data=dict(query=(repo+' '+title+' documentation github issues')[:300],max_results=5,search_depth='basic')
-            return request('https://api.tavily.com/search',data,tv)['results']
+            results=request('https://api.tavily.com/search',data,tv)['results']
+            if not isinstance(results,list): raise ValueError()
+            return results
         sources+=attempt('Tavily',search,[])
     elif d.get('sample')=='export':
         sources=[dict(title='CSV export drops accented names on Windows',content='Fictional issue #78 · Export replaces accented letters with question marks in version 2.3.0. The same file worked on Linux.'),
@@ -225,6 +229,7 @@ $('refs').append(s)
 })}
 async function act(importing=false){
 if(busy)return;
+if(!importing&&$('url').value.trim()!==source){put('status','Import the new URL first or select Custom issue.');return}
 let live=$('mode').value==='live';
 if(!importing&&live&&!ready){$('setup').open=true;put('status','Add your keys locally, then restart.');return}
 busy=true;invalidate();put('status',importing?'Reading GitHub…':live?'Searching sources and preparing a review…':'Analysing…');

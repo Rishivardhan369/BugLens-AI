@@ -2,3 +2,46 @@
 Works on My Machine. A review desk for open-source maintainers. Compare reports against previous issues and documentation, surface missing details and draft a reply for human review. Never run a reporter's code or automatically post decisions.
 
 Built from scratch on 30 December 2026 with Codex assistance.
+
+## Start on Windows
+Use Python 3.9 or newer and Git. No pip installation needed.
+
+    git clone BugLens.bundle BugLens
+    cd BugLens
+    python -m unittest -v
+    python buglens.py
+
+To use the standalone file, just run python buglens.py. A browser opens at a random loopback port. Keep the terminal open. Ctrl+C stops it. If the window doesn't open, use the URL printed in the terminal.
+
+## Live demo
+1. Create a file named .env beside buglens.py. Use VS Code or Notepad and choose All Files to avoid a .txt extension. Keep keys local. Set the model to a chat model available in your Nebius Token Factory account. An event promo code is not an API key.
+
+       NEBIUS_API_KEY=replace_me
+       TAVILY_API_KEY=replace_me
+       NEBIUS_MODEL=Qwen/Qwen3-30B-A3B-Instruct-2507
+
+2. Restart. Expand Connect Nebius and Tavily. Configured means present, not validated.
+3. Import a public GitHub issue URL, or select Custom issue and type a title, description and optional owner/repo. Review the text and remove secrets. Local redaction is incomplete. Public, non-sensitive reports only.
+4. Select Live and click Analyse. GitHub receives repository queries, Tavily receives title and repository, Nebius receives issue text and selected snippets. Live use may consume credits. GitHub import is unauthenticated and subject to rate limits.
+5. Confirm both Tavily and Nebius say OK and inspect the linked sources. HTTP 401 suggests checking keys, 404 can indicate a model or URL problem, 429 means wait or check quotas. Invalid model output triggers a visible rules fallback. No outside code runs. Treat all suggested replies and external links as untrusted. Never paste secrets or user data into a demo.
+6. Edit the reply and export JSON. This app has no database or GitHub write access. A local demo is for rehearsal only and does not meet the live integration requirement.
+
+## 90-second pitch
+“When someone says ‘CSV export is broken’, the hard part is figuring out whether it is the same bug another contributor already reported. BugLens gives maintainers the evidence to make that call.”
+
+Show the local fictional CSV example. Compare the accented characters report with the unrelated blank cells report. Both mention CSV, only one mentions the symptom. Title overlap is shared unique title terms divided by all unique title terms after filtering. It is not a probability.
+
+Switch to a public issue, import it and run Live. Explain how GitHub finds candidates, Tavily adds documentation and discussions, and Nebius compares context to draft questions and a reply. Open a source to check it. Edit a sentence, export the review, and show that nothing has been posted. Close with “The maintainer decides whether to link, reproduce or ask for details.”
+
+## Evaluation and limits
+Run python -m unittest -v. Tests use simulated service responses. For the live rehearsal, compare a known duplicate, an incomplete issue, and two superficially similar reports with different causes. Record whether the suggested sources support each decision. Do not claim accuracy from these examples. The checklist uses keywords and may miss details or count empty template headings. Searches may miss matches. Source numbers are checked for range, not truth. No bug is automatically verified.
+
+## Publish when ready
+Create an empty GitHub repository without README, license or templates. Clone the bundle first and run the following inside that clone. Do not import earlier project history. Replace OWNER and REPO.
+
+    git log --reverse --format="%h %ai %s"
+    git status --short
+    git remote set-url origin https://github.com/OWNER/REPO.git
+    git push -u origin main
+
+Confirm .env is never tracked, use your own Git identity for future commits, and follow event disclosure rules. The original commits use a generic BugLens Team author.
