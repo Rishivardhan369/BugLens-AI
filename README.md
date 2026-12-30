@@ -45,3 +45,8 @@ Create an empty GitHub repository without README, license or templates. Clone th
     git push -u origin main
 
 Confirm .env is never tracked, use your own Git identity for future commits, and follow event disclosure rules. The original commits use a generic BugLens Team author.
+
+## v2 · Demo without provider keys
+Open Browse open GitHub issues and load a public owner/repo. GitHub returns up to 30 recently updated open items including pull requests, which we filter out. The list orders issues by detected report fields then comments, not severity. Select a report and click Analyse issue in GitHub mode. Only GitHub receives requests in this mode. It searches for the first recognised error name or up to three title words. No results does not rule out a duplicate.
+
+Compare the text clues side by side. An error name like ValueError can have unrelated causes. Reported platforms may include working environments too. Inspect the links and ask for the smallest example before deciding. Recent reviews stores eight original results in page memory only, without draft edits. Export before switching reviews. Use the Live mode for the mandatory Nebius and Tavily demonstration.

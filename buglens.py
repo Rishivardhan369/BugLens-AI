@@ -40,7 +40,28 @@ def terms(s):
     stop='this that with from when after before have does cannot using issue error report only then into expected actual steps version'.split()
     return {w for w in re.findall(r'[a-z0-9_]{3,}',s.lower()) if w not in stop}
 
-def evidence(title, sources):
+def inbox(repo):
+    if not re.fullmatch(r'[\w-]+/[\w.-]+',repo) or repo.split('/')[1] in ('.','..'):
+        raise ValueError('Enter a public repository such as pallets/flask.')
+    data=request('https://api.github.com/repos/'+repo+'/issues?state=open&sort=updated&per_page=30')
+    items=[]
+    for x in data:
+        if 'pull_request' in x: continue
+        body=clean(x.get('body') or '')[:6000]
+        items.append(dict(title=clean(x['title'])[:200],url=x['html_url'],number=x['number'],
+                          checks=sum(scan(body).values()),comments=x['comments']))
+    return sorted(items,key=lambda x:(-x['checks'],-x['comments']))
+
+def signals(text):
+    patterns=[r'\bv?\d+\.\d+(?:\.\d+)?\b',r'\b(?:linux|windows(?: 1[01])?|macos|android|ubuntu|ios)\b',
+              r'\b(?:[A-Za-z]+(?:Error|Exception)|E[A-Z_]{4,})\b']
+    out=[]
+    for i,pattern in enumerate(patterns):
+        hits=re.findall(pattern,text,re.I if i<2 else 0)
+        out.append(', '.join(dict.fromkeys(hits[:4])) or '—')
+    return out
+
+def evidence(title, sources, body=''):
     found=[]
     seen=set()
     for s in sources:
@@ -52,7 +73,13 @@ def evidence(title, sources):
         a,b=terms(title),terms(t)
         found.append(dict(title=t,url=u,text=clean(s.get('content') or '')[:520],
                           overlap=sorted(a&b),score=round(100*len(a&b)/max(1,len(a|b)))))
-    return sorted(found,key=lambda s:-s['score'])[:6]
+    current=signals(body)
+    for r in found:
+        other=signals(r['title']+' '+r['text'])
+        r['compare']=list(zip(['Versions','Platforms','Errors'],current,other))
+        # Shared error names are a lead even when reporters use different wording.
+        r['errors']=sorted((set(current[2].split(', ')) & set(other[2].split(', ')))-{'—'})
+    return sorted(found,key=lambda s: (-bool(s['errors']),-s['score']))[:6]
 
 FIELDS={'Environment':r'windows|linux|macos|ubuntu|android|ios\b|fedora',
         'Version':r'\b\d+\.\d+','Steps':r'steps|reproduce|1[.)] |first,',
@@ -65,7 +92,7 @@ def scan(body):
 def local(title,body,refs):
     checks=scan(body)
     missing=[q for q,k in zip(QUESTIONS,checks) if not checks[k]]
-    match=next((i for i,r in enumerate(refs) if r['score']>=45 and ('/issues/' in r['url'] or not r['url'])),None)
+    match=next((i for i,r in enumerate(refs) if (r['score']>=45 or r.get('errors')) and (re.fullmatch(r'https://github\.com/[^/]+/[^/]+/issues/\d+',r['url']) or not r['url'])),None)
     label='Needs details' if missing else 'Possible bug'
     reason='The report contains basic reproduction details. A maintainer still needs to verify the behaviour.'
     if missing: reason='Some details needed to reproduce this issue may be missing.'
@@ -75,6 +102,12 @@ def local(title,body,refs):
     if match is not None:
         label='Possible duplicate'
         reason='Similar wording in source '+str(match+1)+'. Compare versions and steps before linking these issues.'
+        r=refs[match]
+        clue='Shared error name '+', '.join(r['errors']) if r.get('errors') else 'Shared title words: '+', '.join(r['overlap'])
+        reason=clue+' (source '+str(match+1)+'). The underlying cause is unverified.'
+        for field,left,right in r.get('compare',[]):
+            if field=='Versions' and left!=right and '—' not in (left,right):
+                missing.insert(0,'Does the same behaviour occur in both '+left+' and '+right+'?')
     ask=missing[:2] or ['Can you share a minimal example with any private data removed?']
     return dict(label=label,reason=reason,questions=ask,reply='Thanks for reporting this! '+' '.join(ask),
                 citations=[] if match is None else [match+1])
@@ -105,7 +138,9 @@ no secrets, no promises, no unsupported claims).""" % LABELS
 
 def triage(d):
     title,body,repo=[clean(d.get(k,'')).strip()[:n] for k,n in [('title',200),('body',6000),('repo',120)]]
-    if d.get('live') and d.get('sample'):
+    github=d.get('github') is True
+    if github and not repo: raise ValueError('Import an issue or enter owner/repo to search GitHub.')
+    if (github or d.get('live')) and d.get('sample'):
         raise ValueError('Use a public GitHub issue or enter a custom report for live analysis.')
     if not title: raise ValueError('Enter an issue title.')
     if repo and not re.fullmatch(r'[\w-]+/[\w.-]+',repo): raise ValueError('Repository should look like owner/project.')
@@ -122,26 +157,29 @@ def triage(d):
         except Exception as exc:
             status[name]='HTTP '+str(exc.code) if isinstance(exc,HTTPError) else 'Failed or invalid response'
             return default
-    if live:
+    if live or github:
         if repo:
             def related():
                 words=sorted(terms(title),key=lambda w:(-len(w),w))[:3]
+                error=signals(body)[2].split(', ')[0]
+                if error!='—': words=[error]
                 if not words: return []
                 q='repo:'+repo+' is:issue '+' '.join(words)
                 hits=request('https://api.github.com/search/issues?'+urlencode(dict(q=q,per_page=5)))
                 return [dict(title=x['title'],url=x['html_url'],content=x.get('body')) for x in hits['items']]
             sources+=attempt('GitHub',related,[])
+    if live:
         def search():
             data=dict(query=(repo+' '+title+' documentation github issues')[:300],max_results=5,search_depth='basic')
             results=request('https://api.tavily.com/search',data,tv)['results']
             if not isinstance(results,list): raise ValueError()
             return results
         sources+=attempt('Tavily',search,[])
-    elif d.get('sample')=='export':
+    elif not github and d.get('sample')=='export':
         sources=[dict(title='CSV export drops accented names on Windows',content='Fictional issue #78 · Export replaces accented letters with question marks in version 2.3.0. The same file worked on Linux.'),
                  dict(title='Blank cells after CSV export',content='Fictional issue #62 · Only empty numeric cells were affected. No character encoding problem reported.')]
     original=str(d.get('url','')).rstrip('/').lower()
-    refs=evidence(title,[s for s in sources if isinstance(s,dict) and (not s.get('url') or s['url'].lower().split('#')[0].rstrip('/')!=original)])
+    refs=evidence(title,[s for s in sources if isinstance(s,dict) and (not s.get('url') or s['url'].lower().split('#')[0].rstrip('/')!=original)],body)
     result=attempt('Nebius',lambda:ai(issue,refs,nb),None) if live else None
     mode='Nebius' if result else 'Local rules'
     return dict(issue=issue,refs=refs,checks=scan(body),status=status,mode=mode,
@@ -175,10 +213,23 @@ section p{margin:6px 0;color:#56627c}a{color:#3550be;text-decoration:none}a:hove
 summary{color:#344eac}details p{margin-top:10px}code{background:#edf1f8;padding:3px}
 #sample{max-width:100%}#mode{max-width:100%}
 @media(max-width:840px){.grid{grid-template-columns:1fr}article{padding:17px}nav small{display:none}h1{font-size:26px}.hero{margin:18px 0}.right{margin-left:0}nav{height:62px}nav .right{margin-left:auto}}
+
+table{width:100%;table-layout:fixed;text-align:left;border-collapse:collapse;font-size:13px;margin:10px 0}
+td,th{padding:6px 8px;border-bottom:1px solid #dfe5ee;vertical-align:top}th{color:#526782;background:#f4f7fc}
+#inbox,#past{display:grid;gap:6px;max-height:280px;overflow:auto;margin-top:12px}
+#inbox button,#past button{text-align:left;font-size:13px}
+#tray{margin:0 0 14px}#tray[open] summary{margin-bottom:12px}
+body.dark{background:#101828;color:#e1e8fa;color-scheme:dark}
+.dark :is(article,details,button:not(.primary),input,textarea,select,th,code){background:#19263b;color:#e1e8fa;border-color:#40516a}
+.dark :is(small,.muted,h3,a,summary,#log,section p){color:#b4c6e4}
+.dark #status{color:#ffc67a}
 </style>
-<header><nav><div class="logo"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10" cy="10" r="7.5"/><path d="M16 16l6 6M7 10l2 2 4-4"/></svg></div><strong class="brand">BugLens AI</strong><small> / &nbsp; Maintainer workspace</small><span class="badge right ok">Read-only</span></nav></header>
-<main><div class="row hero"><div><h1>Issue review desk</h1><p class="muted">Compare reports, check the evidence and prepare a reply.</p></div><select id="mode" class="right" aria-label="Analysis mode"><option value="demo">Local demo</option><option value="live">Live · Nebius + Tavily</option></select></div>
+<header><nav><div class="logo"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10" cy="10" r="7.5"/><path d="M16 16l6 6M7 10l2 2 4-4"/></svg></div><strong class="brand">BugLens AI</strong><small> / &nbsp; Maintainer workspace</small><span class="badge right ok">Read-only</span><button id="dark" style="padding:5px 9px">Dark</button></nav></header>
+<main><div class="row hero"><div><h1>Issue review desk</h1><p class="muted">Compare reports, check the evidence and prepare a reply.</p></div><select id="mode" class="right" aria-label="Analysis mode"><option value="demo">Local demo</option><option value="github">GitHub · no AI keys</option><option value="live">Live · Nebius + Tavily</option></select></div>
 <div class="grid"><div>
+<details id="tray"><summary>Browse open GitHub issues</summary>
+<div class="row"><input class="flex" aria-label="Repository name" id="browse" placeholder="owner/repo" value="pallets/flask"><button id="load">Load issues</button></div>
+<p class="muted" id="msg">Public repositories only. No API keys needed.</p><div id="inbox"></div></details>
 <article><div class="row"><h2>Issue report</h2><select id="sample" aria-label="Sample issue" class="right"><option value="export">Sample · CSV export</option><option value="sync">Sample · Missing details</option><option value="theme">Sample · Environment</option><option value="">Custom issue</option></select></div>
 <label for="url">Public GitHub issue</label><div class="row"><input id="url" class="flex" placeholder="https://github.com/owner/repo/issues/42"><button id="fetch">Import</button></div>
 <label for="repo">Repository · optional</label><input id="repo" placeholder="owner/repo">
@@ -186,6 +237,7 @@ summary{color:#344eac}details p{margin-top:10px}code{background:#edf1f8;padding:
 <label for="body">Description</label><textarea rows="9" id="body" maxlength="6000"></textarea>
 <button id="run" class="primary">Analyse issue &nbsp; →</button><small id="notice"></small><div role="status" id="status"></div>
 </article>
+<details><summary>Recent reviews · this tab</summary><div id="past"></div><small>Last eight results. Opening one replaces the current draft. Refresh to clear.</small></details>
 <details id="setup"><summary>Connect Nebius and Tavily</summary><p id="keyinfo"></p><p>In the folder containing buglens.py, create a plain text file named <code>.env</code> with these two lines. Replace the placeholders locally and restart the app.</p><pre>NEBIUS_API_KEY=your_key
 TAVILY_API_KEY=your_key</pre><p>Optional third line for your model ID<br><code>NEBIUS_MODEL=your_model_id</code></p><p>Keep this file private. Never commit it. Live requests may use provider credits.</p></details>
 </div>
@@ -206,7 +258,7 @@ let last,source='',busy=false,ready=false;
 function node(tag,s,cls=''){let el=document.createElement(tag);el.textContent=s;el.className=cls;return el}
 function invalidate(){last=null;$('output').hidden=true;put('status','Report changed. Analyse to update the review.')}
 function fill(){let a=samples[$('sample').value]||['',''];$('url').value=$('repo').value=source='';$('title').value=a[0];$('body').value=a[1];invalidate()}
-function notice(){put('notice',$('mode').value==='live'?'Public data only. Sends the report to Nebius and search terms to Tavily and GitHub. Remove sensitive data first.':'Local rules only. Example sources are fictional. Import contacts GitHub.')}
+function notice(){put('notice',$('mode').value==='github'?'Searches GitHub with public issue keywords. Analysis runs locally.':$('mode').value==='live'?'Public data only. Sends the report to Nebius and search terms to Tavily and GitHub. Remove sensitive data first.':'Local rules only. Example sources are fictional. Import contacts GitHub.')}
 async function api(path,data){
 let r=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
 let o=await r.json();if(!r.ok)throw Error(o.error);return o}
@@ -225,6 +277,13 @@ if(r.url){a.href=r.url;a.target='_blank';a.rel='noopener noreferrer'}
 s.append(a,node('p',r.text),node('span',r.score+'% title overlap','badge'));
 if(d.citations.includes(i+1))s.append(' ',node('span','Used in suggestion','badge ok'));
 if(!r.url)s.append(' ',node('span','Fictional','badge warn'));
+if(r.compare){
+let table=node('table',''),head=node('tr','');
+for(let h of ['Text clues','This report','Source '+(i+1)])head.append(node('th',h));
+table.append(head);
+for(let row of r.compare){
+let tr=node('tr','');for(let v of row)tr.append(node('td',v));table.append(tr)}
+s.append(table,node('small','Extracted from text, including comparisons. A dash means no match detected.'))}
 $('refs').append(s)
 })}
 async function act(importing=false){
@@ -235,9 +294,9 @@ if(!importing&&live&&!ready){$('setup').open=true;put('status','Add your keys lo
 busy=true;invalidate();put('status',importing?'Reading GitHub…':live?'Searching sources and preparing a review…':'Analysing…');
 const controls=document.querySelectorAll('input,select,button,textarea');controls.forEach(e=>e.disabled=true);
 try{
-let d=await api(importing?'import':'analyse',{url:importing?$('url').value:source,live,repo:$('repo').value,title:$('title').value,body:$('body').value,sample:$('sample').value});
+let d=await api(importing?'import':'analyse',{url:importing?$('url').value:source,live,github:$('mode').value==='github',repo:$('repo').value,title:$('title').value,body:$('body').value,sample:$('sample').value});
 if(importing){source=d.url;for(let k of ['repo','title','body'])$(k).value=d[k];$('sample').value='';put('status','Imported. Review the report before analysing.')}
-else{draw(d);put('status',Object.values(d.status).some(v=>v!=='OK')?'Partial result. Check the provider status under the suggestion.':'')}
+else{draw(d);remember(d);put('status',Object.values(d.status).some(v=>v!=='OK')?'Partial result. Check the provider status under the suggestion.':'')}
 }catch(e){put('status',e.message)}finally{busy=false;controls.forEach(e=>e.disabled=false)}}
 $('run').onclick=()=>act();$('fetch').onclick=()=>act(true);
 $('mode').onchange=()=>{notice();invalidate();if(!ready&&$('mode').value==='live')$('setup').open=true};
@@ -246,6 +305,30 @@ for(let k of ['repo','title','body'])$(k).oninput=()=>{$('sample').value='';inva
 $('url').oninput=()=>{invalidate();put('status','Click Import to load this URL before analysing.')};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('reply').value);put('copy','Copied ✓');setTimeout(()=>put('copy','Copy reply'),1700)}catch{$('reply').select();put('copy','Press Ctrl+C')}};
 $('save').onclick=()=>{if(!last)return;let a=node('a','');a.download='buglens-review.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({...last,url:source,reply:$('reply').value,verified:false},null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+const recent=[];
+function remember(d){
+recent.unshift({d,source,mode:$('mode').value,sample:$('sample').value});recent.splice(8);
+$('past').replaceChildren(...recent.map(item=>{
+let b=node('button',item.d.label+' · '+item.d.issue.title);
+b.onclick=()=>{if(busy)return;source=$('url').value=item.source;
+$('sample').value=item.sample;$('mode').value=item.mode;notice();
+for(let k of ['repo','title','body'])$(k).value=item.d.issue[k];
+draw(item.d);put('status','Restored earlier review. Analyse again for fresh results.')};return b}))
+}
+$('dark').onclick=()=>put('dark',document.body.classList.toggle('dark')?'Light':'Dark');
+$('load').onclick=async()=>{
+if(busy)return;
+busy=true;$('load').disabled=true;$('inbox').replaceChildren();put('msg','Loading public issues…');
+try{
+let items=await api('inbox',{repo:$('browse').value});
+put('msg',items.length+' issues from the latest 30 updated items. Sorted by details detected, then comments. Select one to import.');
+for(let item of items){
+let b=node('button','#'+item.number+' · '+item.title);
+b.append(node('div',item.checks+'/5 details · '+item.comments+' comments','muted'));
+b.onclick=async()=>{if(busy)return;$('url').value=item.url;$('mode').value='github';notice();await act(true);if(source===item.url)$('tray').open=false};
+$('inbox').append(b)}
+}catch(e){put('msg',e.message)}finally{busy=false;$('load').disabled=false}
+};
 fill();notice();act();api('config',{}).then(d=>{ready=d.ready;put('keyinfo',d.message)}).catch(()=>put('keyinfo','Server unavailable.'));
 </script></html>"""
 
@@ -270,7 +353,8 @@ class Desk(BaseHTTPRequestHandler):
             size=int(self.headers.get('Content-Length',0))
             if not 0<size<60000: raise ValueError('Invalid request size.')
             d=json.loads(self.rfile.read(size))
-            if self.path=='/config':
+            if self.path=='/inbox': out=inbox(d['repo'].strip())
+            elif self.path=='/config':
                 out=dict(ready=all(keys()),message=' · '.join(k+(' configured' if v else ' missing') for k,v in zip(['Nebius','Tavily'],keys())))
             elif self.path=='/import': out=read_issue(d['url'])
             elif self.path=='/analyse': out=triage(d)
