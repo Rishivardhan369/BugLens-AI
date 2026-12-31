@@ -1,69 +1,62 @@
-# BugLens AI · Hack the New Year 2027
-Works on My Machine. A review desk for open-source maintainers. Compare reports against previous issues and documentation, surface missing details and draft a reply for human review. Never run a reporter's code or automatically post decisions.
+# BugLens AI
 
-Built from scratch on 30 December 2026 with Codex assistance.
+**Hack The New Year 2027 · Works on My Machine**
 
-## Start on Windows
-Use Python 3.9 or newer and Git. No pip installation needed.
+A maintainer opens an issue, compares it with earlier reports and edits a follow-up before replying. BugLens never writes to GitHub or runs a contributor’s code.
 
-    git clone BugLens.bundle BugLens
-    cd BugLens
+## Try it in two minutes
+
+Python 3.9+ and Git are enough. No pip packages, Node build or database required.
+
+    git clone https://github.com/Rishivardhan369/BugLens-AI.git
+    cd BugLens-AI
     python -m unittest -v
     python buglens.py
 
-To use the standalone file, just run python buglens.py. A browser opens at a random loopback port. Keep the terminal open. Ctrl+C stops it. If the window doesn't open, use the URL printed in the terminal.
+Your browser opens on a local address. Keep the terminal open. Press Ctrl+C to stop. If you already have the repo, start from the test command.
 
-## Live demo
-1. Create a file named .env beside buglens.py. Use VS Code or Notepad and choose All Files to avoid a .txt extension. Keep keys local. Set the model to a chat model available in your Nebius Token Factory account. An event promo code is not an API key.
+Select **Saved review** in the left column to explore a shortened reconstruction of the 31 December test. This needs no credentials. For a fresh review, click **Load VS Code #353796**, check that the issue was imported, choose the analysis mode and click **Analyse issue**. Ctrl+Enter also runs analysis. Switch to **Evidence** for the full comparison and **Reply** to edit and copy the draft. Export before switching reports. Recent reviews retain only the original drafts in this tab.
 
-       NEBIUS_API_KEY=replace_me
-       TAVILY_API_KEY=replace_me
-       NEBIUS_MODEL=Qwen/Qwen3-30B-A3B-Instruct-2507
+## Why a matching message matters
 
-2. Restart. Expand Connect Nebius and Tavily. Configured means present, not validated.
-3. Import a public GitHub issue URL, or select Custom issue and type a title, description and optional owner/repo. Review the text and remove secrets. Local redaction is incomplete. Public, non-sensitive reports only.
-4. Select Live and click Analyse. GitHub receives repository queries, Tavily receives title and repository, Nebius receives issue text and selected snippets. Live use may consume credits. GitHub import is unauthenticated and subject to rate limits.
-5. Confirm both Tavily and Nebius say OK and inspect the linked sources. HTTP 401 suggests checking keys, 404 can indicate a model or URL problem, 429 means wait or check quotas. Invalid model output triggers a visible rules fallback. No outside code runs. Treat all suggested replies and external links as untrusted. Never paste secrets or user data into a demo.
-6. Edit the reply and export JSON. This app has no database or GitHub write access. A local demo is for rehearsal only and does not meet the live integration requirement.
+In our test, [VS Code #353796](https://github.com/microsoft/vscode/issues/353796) and [#353668](https://github.com/microsoft/vscode/issues/353668) had 21% title overlap but shared the message “This connection is read-only”. One question for the maintainer is whether the client and remote host changed versions together. An identical message alone cannot establish a common cause.
 
-## 90-second pitch
-“When someone says ‘CSV export is broken’, the hard part is figuring out whether it is the same bug another contributor already reported. BugLens gives maintainers the evidence to make that call.”
+GitHub returned the related report. Tavily returned five web results. None passed the evidence filter in that run. The review keeps weak matches separate so the maintainer can inspect rejected results. Search results may change.
 
-Show the local fictional CSV example. Compare the accented characters report with the unrelated blank cells report. Both mention CSV, only one mentions the symptom. Title overlap is shared unique title terms divided by all unique title terms after filtering. It is not a probability.
+## How the modes work
 
-Switch to a public issue, import it and run Live. Explain how GitHub finds candidates, Tavily adds documentation and discussions, and Nebius compares context to draft questions and a reply. Open a source to check it. Edit a sentence, export the review, and show that nothing has been posted. Close with “The maintainer decides whether to link, reproduce or ask for details.”
+| Mode | Retrieval | Draft |
+|---|---|---|
+| Local demo | Fictional examples or manual text | Python rules |
+| GitHub | Public issue search | Python rules |
+| Tavily + local rules | Web search plus GitHub when a repository is supplied | Python rules |
+| Nebius + Tavily | Same retrieval, followed by Nebius Token Factory chat inference | Model response with local fallback on failure |
 
-## Evaluation and limits
-Run python -m unittest -v. Tests use simulated service responses. For the live rehearsal, compare a known duplicate, an incomplete issue, and two superficially similar reports with different causes. Record whether the suggested sources support each decision. Do not claim accuracy from these examples. The checklist uses keywords and may miss details or count empty template headings. Searches may miss matches. Source numbers are checked for range, not truth. No bug is automatically verified.
+The browser talks to a local Python HTTP server. Import and Load contact GitHub even when the demo is selected. The issue queue excludes pull requests from up to 30 recently updated items. Searches prioritise a recognised quoted symptom before trying error names or title terms. The service removes self-links and repeated URLs, then ranks excerpts by message matches, shared errors and title overlap. Title overlap uses the size of the shared word set divided by the combined set after filtering.
 
-## Publish when ready
-Create an empty GitHub repository without README, license or templates. Clone the bundle first and run the following inside that clone. Do not import earlier project history. Replace OWNER and REPO.
+For recognised quoted symptoms, the shortlist keeps matches with the phrase, a shared error name or at least 45% title overlap. Up to six sources reach review. The Tavily panel explains excluded links. In local mode, the title can trigger a regression suggestion independently of the links. Maintainers decide whether the evidence supports it.
 
-    git log --reverse --format="%h %ai %s"
-    git status --short
-    git remote set-url origin https://github.com/OWNER/REPO.git
-    git push -u origin main
+## Provider setup
 
-Confirm .env is never tracked, use your own Git identity for future commits, and follow event disclosure rules. The original commits use a generic BugLens Team author.
+Create a private .env beside buglens.py. Keep existing entries and add only the values you have. Restart after edits. Never commit or share this file.
 
-## v2 · Demo without provider keys
-Open Browse open GitHub issues and load a public owner/repo. GitHub returns up to 30 recently updated open items including pull requests, which we filter out. The list orders issues by detected report fields then comments, not severity. Select a report and click Analyse issue in GitHub mode. Only GitHub receives requests in this mode. It searches for the first recognised error name or up to three title words. No results does not rule out a duplicate.
+| Variable | Purpose |
+|---|---|
+| BUGLENS_GITHUB_TOKEN | Optional read-only access to public resources. The app caches responses for two minutes and respects rate limit cooldowns. |
+| TAVILY_API_KEY | Enables Tavily Search. Sends the public title or extracted phrase and repository. |
+| NEBIUS_API_KEY | Enables inference with Tavily in the combined mode. |
+| NEBIUS_MODEL | Choose a supported chat model in your Nebius account. |
 
-Compare the text clues side by side. An error name like ValueError can have unrelated causes. Reported platforms may include working environments too. Inspect the links and ask for the smallest example before deciding. Recent reviews stores eight original results in page memory only, without draft edits. Export before switching reviews. Use the Live mode for the mandatory Nebius and Tavily demonstration.
+Check Connections for key presence and the Triage panel for request success. Live requests can use provider credits. Use public, non-sensitive reports only. Automatic redaction is incomplete.
 
-## GitHub request errors
-A 403 can have different causes. Inspect the message in the app and observe any retry time. GitHub requests use a short in-memory cache and pause on a server cooldown. To use authentication, optionally set BUGLENS_GITHUB_TOKEN in your local .env to a fine-grained token restricted to read-only public resources. Never use a token with private repository access or write permissions. Restart the app after changing .env. Do not share secrets or include them in screenshots. Redirects from GitHub are disabled. Use current repository names.
+### Nebius implementation
 
-## Round 2 · Sponsor integration and verification
+The server passes the reviewed issue and selected excerpts as untrusted data to the chat model. It requests a classification, reasoning, numbered references, follow-up questions and a draft reply. Python checks the result structure, allowed labels and citation ranges. If inference fails, the app shows the error and labels the local fallback. Valid source numbers do not guarantee correct reasoning.
 
-**Nebius verification pending at packaging.** GitHub retrieval has been demonstrated on real issues. Both partner calls are implemented. The automated tests simulate their responses. Live partner results require separate verification.
+GitHub and Tavily were tested live. Nebius account verification was pending when this build was prepared. The test suite uses simulated provider responses. The saved review uses a local classification and makes no claim of live inference.
 
-### What runs
-- GitHub mode searches public issues and compares reported messages, versions and platforms locally.
-- Tavily + local rules uses the public issue title and repository to search for documentation and discussions through Tavily Search. It combines those results with GitHub candidates, excludes the current report, removes duplicate URLs and ranks excerpts. Source badges identify the retrieval service. A successful search may leave zero relevant sources. The draft uses Python rules. This mode never calls Nebius.
-- Live mode uses the same retrieval path. The server sends the reviewed report and selected excerpts to the configured Nebius Token Factory chat model. The prompt requests a classification, explanation, follow-up questions, draft reply and source numbers. The server checks the label and citation indices, then presents the draft for human review. A model error switches to labelled local rules. A valid source number alone does not establish that the cited text supports the claim.
+## Limits and authorship
 
-### Rehearsal
-Keep the existing GitHub token in the ignored .env file. Add TAVILY_API_KEY only if available and restart. Import a public issue first, then choose Tavily + local rules. Check Tavily status, retained sources and excerpts. Use Export review to preserve a redacted example after reviewing it for sensitive information. Once Nebius access is available, add NEBIUS_API_KEY and NEBIUS_MODEL, restart and choose Live. Confirm both services show OK and the engine reads Nebius. Disclose unavailable services and never label a simulated response as a live call.
+A keyword match can mistake an empty template field for a detail. Different symptoms can share error names. A version mentioned in a report may refer to another component. Human verification is essential. Functional tests do not establish classification accuracy.
 
-For VS Code #353796, ask whether #353668 has the same quoted symptom. Even with a matching message, the cause and affected versions remain unverified. No untrusted code runs, and no reply is posted.
+Built during the hackathon starting 30 December 2026 with AI-assisted development using Codex. See [the demo guide](DEMO.md) for the walkthrough and technical questions.

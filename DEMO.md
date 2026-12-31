@@ -1,0 +1,49 @@
+# BugLens AI · Round 2 demo
+
+## Before screen sharing
+
+Close .env, email and chat windows. Disable notifications. Run the tests, start BugLens and keep the presentation window at a readable zoom. Rehearse the real issue once. Export the review if you need a record. Open the saved case as a backup. Never show credentials.
+
+## 90-second walkthrough
+
+**0–15 seconds · The problem**  
+“Imagine you maintain VS Code. Someone says a remote connection became read-only after an update. Is it a new problem, a known report, or a setup difference? We built BugLens to help you decide what to check first.”
+
+**15–35 seconds · The report**  
+Load #353796. Select Tavily + local rules and run the review.  
+“The title mentions 1.151.0. We flag a possible regression, but we haven't tested that build. We ask which build last worked and whether both ends changed together.”
+
+**35–60 seconds · The evidence**  
+Open Evidence. If live results differ, describe the current results and switch to Saved review before quoting figures.  
+“In our recorded test, GitHub found #353668. The titles shared only 21% of their filtered words. What caught our attention was the exact same error message. That gives us a lead. We still need to check the versions.”
+
+**60–75 seconds · Why the web results matter**  
+Expand Tavily.  
+“Five links came back. One discussed write access to an extensions folder. That is a different problem from a read-only remote session. All five stayed out of the evidence list.”
+
+**75–90 seconds · Human decision**  
+Open Reply and edit a question.  
+“The maintainer decides what to ask and whether to link the reports. Nothing is posted. GitHub and Tavily ran live in our test. This draft uses local rules while Nebius access is pending.”
+
+## Judge questions
+
+**How is this different from searching GitHub?**  
+It combines issue search with web retrieval, compares reported versions and platforms, shows why links were excluded, and prepares a follow-up that a person can edit.
+
+**Where does Nebius fit?**  
+The combined mode sends the report and shortlisted sources to a chat model for classification, reasoning, questions and a reply. We tested the response handling with fixtures. We have not verified live Nebius inference.
+
+**Did Tavily change the classification in this case?**  
+No. The regression clue came from the title. Tavily supplied candidates for review. None supported this symptom strongly enough to include.
+
+**How accurate is it?**  
+We have functional checks and a small number of examples. We need a labelled dataset and maintainer feedback before claiming accuracy. A next evaluation would measure how often the top three matches contain a known duplicate and how often unrelated reports are linked.
+
+**What could go wrong?**  
+A shared error can have several causes. Templates can fool keyword checks. Two URLs can lead to the same video. A maintainer should inspect sources before responding.
+
+**What did you build and how did you use AI?**  
+Explain the parts you actually worked on. Disclose Codex assistance. Be ready to point to triage(), audit_web(), regression() and ai() in buglens.py and explain the data each receives.
+
+**If connectivity fails**  
+Select Saved review. Say “This is an abridged replay of our 31 December test. It makes no new network requests.” Use the fictional CSV case to demonstrate a fresh offline analysis.

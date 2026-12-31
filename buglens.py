@@ -378,71 +378,147 @@ def triage(d):
     return dict(issue=issue,tavily=coverage,refs=refs,checks=fields,status=status,mode=mode,searches=searches,excluded=excluded,phrase=phrase,
                 **(result or local(title,body,refs)))
 
-PAGE=r"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BugLens AI · Review desk</title>
+PAGE=r"""<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BugLens AI · Triage</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f5f6fa;color:#192337;font:14px/1.55 system-ui,sans-serif}header{background:#111b30;color:white}
-nav,main{max-width:1250px;margin:auto;padding:0 4%}nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}nav{height:74px}
-.logo{background:#aff3d2;color:#112b30;border-radius:12px;padding:7px;display:flex}strong.brand{font-size:21px;letter-spacing:-1px}
-.right{margin-left:auto}small,.muted{color:#687388;font-size:13px}nav small{color:#c8d2e5}
-h1,h2,h3,p{margin:0}h1{font-size:32px;letter-spacing:-1.3px}h2{font-size:17px;letter-spacing:-.4px}h3,.cap{font:bold 11px/1.6 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.2px;color:#596782}
-main{padding-bottom:50px}.hero{margin:30px 0 22px}.grid{display:grid;grid-template-columns:minmax(0, .92fr) minmax(0,1.2fr);gap:21px;align-items:start}
-article,details{background:white;border:1px solid #dee3ed;box-shadow:0 3px 8px #20306005;border-radius:17px;padding:22px;min-width:0;overflow-wrap:anywhere}
-article+article,details{margin-top:16px}
-input,textarea,button,select{font:inherit;color:inherit;border:1px solid #d6ddea;background:white;border-radius:9px;padding:10px 12px;min-width:0}
-input,textarea{width:100%;display:block}textarea{resize:vertical;line-height:1.6}input:focus,textarea:focus,button:focus-visible{outline:2px solid #597bed}
-button,select,summary{cursor:pointer;font-weight:600}button:hover,select:hover{border-color:#576eac}button:disabled{opacity:.5;cursor:wait}
-button.primary{background:#3757d5;color:white;border:none;width:100%;font-weight:650;padding:13px;margin:14px 0 8px}
-label{display:block;margin:14px 0 6px;font-size:13px;font-weight:600}.flex{flex:1}
-hr{border:none;border-top:1px solid #e7eaf2;margin:18px 0}
-.badge{display:inline-block;border-radius:6px;padding:4px 9px;font-size:12px;font-weight:650;background:#eaf0ff;color:#364fb6}
-.ok{color:#14684e;background:#e1f7ee}.warn{color:#925008;background:#fff0d7}
-#label{font-size:25px;letter-spacing:-.9px;margin:10px 0 6px}
-#reason{font-size:15px;line-height:1.7}
-#checks{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}#refs section{padding:13px 0;border-bottom:1px solid #edf0f6}
-section p{margin:6px 0;color:#56627c}a{color:#3550be;text-decoration:none}a:hover{text-decoration:underline}
-#status{color:#a24a13;font-weight:550;margin:8px 0}#log{margin:6px 0;color:#53637a}#reply{margin:12px 0}
-#questions{padding-left:20px;margin-bottom:0}#questions li{padding:3px 0}
-summary{color:#344eac}details p{margin-top:10px}code{background:#edf1f8;padding:3px}
-#sample{max-width:100%}#mode{max-width:100%}
-@media(max-width:840px){.grid{grid-template-columns:1fr}article{padding:17px}nav small{display:none}h1{font-size:26px}.hero{margin:18px 0}.right{margin-left:0}nav{height:62px}nav .right{margin-left:auto}}
+#label{margin-top:12px;font-size:22px}#log{white-space:pre-wrap}.tabs #save{font-weight:500}.tabs #save:hover{color:var(--accent)}#lead small:last-child{margin:6px 0 0}#refs>section>a{font-weight:600}
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{color-scheme:dark;--base:#121417;--side:#0e1012;--lift:#1a1d21;--hover:#202429;--line:#2b3035;--ink:#e7eaed;--soft:#bdc4cb;--dim:#939eaa;--accent:#77dfbd;--select:#15342f;--warn:#efba72;--mark:#41351e;--mono:'Cascadia Mono',Consolas,monospace}
+.light{color-scheme:light;--base:#fff;--side:#f5f7f8;--lift:#f6f8fa;--hover:#ebeff2;--line:#dce1e6;--ink:#19222c;--soft:#374454;--dim:#596678;--accent:#00684e;--select:#d9f5ec;--warn:#8c4e06;--mark:#ffecc3}
+body{margin:0;background:var(--base);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header,footer,.row,.bar,.tools,.tabs{display:flex;align-items:center;gap:10px;min-width:0}header,footer{background:var(--side);padding:0 18px}
+header{height:54px;border-bottom:1px solid var(--line)}footer{height:29px;border-top:1px solid var(--line);color:var(--dim);font:12px var(--mono)}
+main{display:grid;grid-template-columns:clamp(235px,20vw,315px) minmax(360px,1.08fr) minmax(415px,1fr);height:calc(100vh - 83px)}
+aside,article,section{min-width:0;overflow-wrap:anywhere}main>aside,main>article,#review{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+aside{background:var(--side);border-right:1px solid var(--line)}#review{border-left:1px solid var(--line)}
+#editor{display:flex;flex-direction:column}.inside{padding:18px 22px}.end{margin-left:auto}.stretch{flex:1;min-width:0}.wrap{flex-wrap:wrap}
+svg{width:16px;height:16px;flex:none;vertical-align:-3px;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.logo{width:28px;height:28px;color:var(--accent);stroke-width:2.1}.brand{font-weight:680;font-size:17px;letter-spacing:-.45px}.brand b{font:12px var(--mono);color:var(--accent)}
+.muted,small,.sidenote,#log{color:var(--dim);font-size:12px}.mono,#crumb,#issueid,#count,#num,code{font:12px/1.5 var(--mono)}#crumb{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--soft)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(20px,1.56vw,27px);line-height:1.32;letter-spacing:-.55px;margin:10px 0 18px;font-weight:630}
+h2{font-size:19px;font-weight:640;letter-spacing:-.35px}h3{font-size:13px;font-weight:620}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+button,input,textarea,select{font:inherit;color:inherit;border-radius:5px;border:1px solid var(--line);background:var(--lift);min-width:0;padding:7px 10px}
+button,select,summary{font-size:13px;cursor:pointer;font-weight:540}button:hover,summary:hover,select:hover{background:var(--hover);color:var(--ink)}
+button:disabled{opacity:.5;cursor:progress}button:focus-visible,input:focus,textarea:focus,select:focus,summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+input,textarea{display:block;width:100%;background:var(--side);font-size:13px}textarea{resize:vertical;line-height:1.65}input::placeholder,textarea::placeholder{color:var(--dim)}
+.bare{background:none;color:var(--soft);border-color:transparent;padding:5px 7px}.primary{color:#082820;background:#77dfbd;border-color:#77dfbd;font-weight:650;padding:8px 14px}.primary:hover{color:#041c16;background:#98ebcf}
+.bar,.tabs{padding:0 18px;min-height:46px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600}.bar{color:var(--soft)}
+.tabs{gap:19px;position:sticky;top:0;z-index:1;background:var(--base)}
+.tabs button{border:0;border-bottom:2px solid transparent;background:none;border-radius:0;color:var(--dim);padding:12px 0 10px}.tabs button.active{border-color:var(--accent);color:var(--ink)}
+summary{color:var(--soft);padding:9px 0}summary:hover{background:none;color:var(--accent)}
+.sidebar{padding:12px}.sidebar .row{gap:5px}#browse{font-family:var(--mono)}#msg{margin:10px 2px;line-height:1.45}
+#inbox button,#past button,.example{display:block;text-align:left;width:100%;padding:10px 12px;border:none;border-left:2px solid transparent;background:none;border-radius:0;line-height:1.45;color:var(--soft)}
+#inbox button:hover,#past button:hover,.example:hover{background:var(--hover)}
+#inbox button.selected,.example.selected{border-left-color:var(--accent);background:var(--select);color:var(--ink)}
+#inbox button div{font:11px var(--mono);margin-top:7px}#past button{font-size:12px}
+.group{padding:10px 13px;border-top:1px solid var(--line);margin-top:10px;color:var(--dim);font-size:12px}
+.example svg{color:var(--accent);margin-right:7px}.example{padding:8px 12px}
+#url{font-family:var(--mono)}#issueid{color:var(--accent)}.actions{padding:14px 20px;border-top:1px solid var(--line);background:var(--base);margin-top:auto}
+#status{color:var(--warn);font-size:13px;margin-top:7px}#notice{display:block;line-height:1.45;margin-top:9px}
+#reading{white-space:pre-wrap;color:var(--soft);line-height:1.7;word-break:break-word}
+#reading b{color:var(--ink);font-weight:600}mark{background:var(--mark);color:var(--warn);padding:0 2px}
+#editing label{display:block;color:var(--dim);font-size:12px;margin:10px 0 4px}#body{font-family:var(--mono)}
+#label svg{color:var(--warn);margin-right:7px}#reason{margin:9px 0 11px;color:var(--soft)}#engine{color:var(--accent)}
+#checks{display:flex;gap:4px 13px;flex-wrap:wrap;margin:6px 0}.ok{color:var(--accent)}.warn{color:var(--warn)}
+.badge{font-size:12px;display:inline-block;margin-right:6px}.sub{border-top:1px solid var(--line);margin:17px 0 0;padding-top:14px}
+#questions{margin:7px 0;padding-left:18px;color:var(--soft)}#questions li+li{margin-top:6px}
+#lead{display:block;width:100%;margin:16px 0;text-align:left;padding:12px 14px;background:var(--lift);border-left:3px solid var(--accent);font-weight:600}
+#lead:hover{background:var(--hover)}#lead small{display:block;margin-bottom:5px;font-weight:400;color:var(--accent)}
+#refs p{color:var(--soft);margin:8px 0}#refs .muted{color:var(--dim);font-family:var(--mono)}
+#refs section{padding:15px 0;border-top:1px solid var(--line);margin-top:10px}#refs summary{color:var(--accent)}
+table{border-collapse:collapse;table-layout:fixed;width:100%;font-size:12px;margin:10px 0}th,td{text-align:left;border:1px solid var(--line);padding:6px}th{background:var(--lift)}
+#reply{margin:12px 0;font-size:14px}#empty{margin:35px auto;max-width:340px;color:var(--dim)}
+dialog{width:min(460px,94vw);color:var(--ink);background:var(--base);border:1px solid var(--line);border-radius:10px;padding:22px}dialog::backdrop{background:#0009}dialog p,dialog pre{margin:12px 0;color:var(--soft)}pre{background:var(--lift);padding:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+#log{font-family:var(--mono)}kbd{font:11px var(--mono);border:1px solid var(--line);padding:2px 5px;border-radius:4px}
+@media(min-width:1051px){main.compact{grid-template-columns:0 minmax(0,1fr) minmax(0,1fr)}main.compact aside{visibility:hidden}}
+@media(max-width:1050px){main{grid-template-columns:1fr 1fr;height:auto}main>aside{grid-column:1/-1;max-height:300px;border-bottom:1px solid var(--line)}main.compact aside{display:none}#editor,#review{overflow:visible}footer{margin-top:15px}.inside{padding:16px}.tabs{gap:13px}}
+@media(max-width:740px){main{display:block}#review{border:0;border-top:1px solid var(--line)}.wide,#crumb{display:none}header,footer{padding:0 10px;gap:5px}.bar,.tabs{padding:0 12px}#mode{width:100%;flex:auto}.actions .primary{width:100%}.brand{font-size:15px}#editor{display:block}.tabs{gap:16px}header button{padding:6px}.logo{width:22px}}
 
-table{width:100%;table-layout:fixed;text-align:left;border-collapse:collapse;font-size:13px;margin:10px 0}
-td,th{padding:6px 8px;border-bottom:1px solid #dfe5ee;vertical-align:top}th{color:#526782;background:#f4f7fc}
-#inbox,#past{display:grid;gap:6px;max-height:280px;overflow:auto;margin-top:12px}
-#inbox button,#past button{text-align:left;font-size:13px}
-#dark{color:#fff;background:#263752;border:1px solid #7384a0}#dark:hover{background:#385278}
-#msg{overflow-wrap:anywhere}#tray{margin:0 0 14px}#tray[open] summary{margin-bottom:12px}
-body.dark{background:#101828;color:#e1e8fa;color-scheme:dark}
-.dark :is(article,details,button:not(.primary),input,textarea,select,th,code){background:#19263b;color:#e1e8fa;border-color:#40516a}
-.dark :is(small,.muted,h3,a,summary,#log,section p){color:#b4c6e4}
-.dark #status{color:#ffc67a}
-</style>
-<header><nav><div class="logo"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10" cy="10" r="7.5"/><path d="M16 16l6 6M7 10l2 2 4-4"/></svg></div><strong class="brand">BugLens AI</strong><small> / &nbsp; Maintainer workspace</small><span class="badge right ok">Read-only</span><button id="dark" style="padding:5px 9px">Dark</button></nav></header>
-<main><div class="row hero"><div><h1>Issue review desk</h1><p class="muted">Compare reports, check the evidence and prepare a reply.</p></div><select id="mode" class="right" aria-label="Analysis mode"><option value="demo">Local demo</option><option value="github">GitHub · no AI keys</option><option value="web">Tavily + local rules</option><option value="live">Live · Nebius + Tavily</option></select></div>
-<div class="grid"><div>
-<details id="tray" open><summary>Browse open GitHub issues</summary>
-<div class="row"><input class="flex" aria-label="Repository name" id="browse" placeholder="owner/repo" value="pallets/flask"><button id="load">Load issues</button></div>
-<p class="muted" id="msg">Click Load issues, select a report, then click Analyse issue. No keys needed. GitHub results are cached for two minutes.</p><div id="inbox"></div></details>
-<article><div class="row"><h2>Issue report</h2><select id="sample" aria-label="Sample issue" class="right"><option value="export">Sample · CSV export</option><option value="sync">Sample · Missing details</option><option value="theme">Sample · Environment</option><option value="">Custom issue</option></select></div>
-<label for="url">Public GitHub issue</label><div class="row"><input id="url" class="flex" placeholder="https://github.com/owner/repo/issues/42"><button id="fetch">Import</button></div>
+#lead{margin:16px 0 0;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;padding:12px 0 2px}
+#lead:hover{background:var(--hover)}
+#lead small{font:12px var(--mono)}
+.refTitle{font-size:14px;font-weight:600;margin:1px 0 10px}
+.fragment{font:13px/1.65 var(--mono);padding:10px 12px;border-left:2px solid var(--accent);background:var(--lift);margin:6px 0}
+#reading mark,.fragment mark{box-decoration-break:clone;-webkit-box-decoration-break:clone}
+#reading .fragment{white-space:pre-wrap}
+#replay{border:1px solid var(--line);border-radius:5px;width:calc(100% - 24px);background:var(--lift);display:block;margin:0 12px 12px;padding:10px 12px;text-align:left}
+#replay:hover{border-color:var(--accent)}
+#replay small{display:block;font:11px/1.5 var(--mono);color:var(--accent);margin-bottom:5px}
+#savedNote{background:var(--mark);color:var(--warn);padding:7px 10px;margin-bottom:12px;font-size:12px}
+#review #label{font-size:21px;letter-spacing:-.4px;margin:9px 0}
+#reading .pair{display:grid;grid-template-columns:90px 1fr;padding:4px 8px;margin:0;font:13px/1.7 var(--mono)}
+.pair:first-child{background:var(--select);color:var(--accent)}
+.pair:last-child{background:var(--mark);color:var(--warn)}
+#reading .pair span{font-weight:600;color:inherit}
+#reading .diff{margin-top:14px;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+#reading .diff+div{margin-top:12px}
+#editor .actions{position:relative}
+#editor .inside{flex:1}
+#review .tabs{gap:16px}
+@media(max-width:740px){#editor .actions{position:static}#review .tabs{gap:12px}}
+@media(max-width:395px){#dark{margin-left:auto}header .logo{display:none}#review .tabs{gap:9px}#review .tabs button{font-size:12px}}
+</style></head>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="issue" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2" fill="currentColor"/></symbol>
+<symbol id="panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 4v16"/></symbol>
+<symbol id="branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M6 8v8m12-8c0 9-12 3-12 9"/></symbol>
+<symbol id="gear" viewBox="0 0 24 24"><path d="M3 7h5m5 0h8M3 17h10m5 0h3"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
+</defs></svg>
+<header><button id="collapse" class="bare" title="Toggle issue queue" aria-label="Toggle issue queue"><svg><use href="#panel"/></svg></button>
+<svg viewBox="0 0 28 28" class="logo"><circle cx="12" cy="12" r="9"/><path d="M19 19l6 6M10 8l-4 4 4 4m4-8 4 4-4 4"/></svg>
+<span class="brand">BugLens <b>AI</b></span><span class="muted wide">/</span><span id="crumb">Sample workspace</span>
+<span class="end muted wide">Read-only</span><button class="bare" id="dark">Light</button><button id="settings"><svg><use href="#gear"/></svg> Connections</button></header>
+<main id="desk">
+<aside><div class="bar"><svg><use href="#branch"/></svg> Issue queue<button class="bare end" id="custom">+ New</button></div>
+<div class="sidebar"><div class="row"><input id="browse" class="stretch" aria-label="Public repository" value="microsoft/vscode" placeholder="owner/repo"><button id="load">Load</button></div>
+<p id="msg" role="status" class="muted">Load recent open issues from GitHub.</p>
+<input type="search" id="filter" aria-label="Filter loaded issues" placeholder="Filter by title or number" hidden></div>
+<div id="inbox"></div>
+<button id="replay"><small>Saved review / 31 Dec</small>VS Code #353796<br>Read-only remote sessions</button>
+<div class="group">Local examples</div>
+<button class="example selected" id="exexport"><svg><use href="#issue"/></svg>CSV export</button>
+<button class="example" id="exsync"><svg><use href="#issue"/></svg>Missing details</button>
+<button class="example" id="extheme"><svg><use href="#issue"/></svg>Environment difference</button>
+<select hidden id="sample" aria-label="Example"><option value="export">CSV</option><option value="sync">Sync</option><option value="theme">Theme</option><option value="">Custom</option></select>
+<div class="group">Recent reviews · this tab</div><div id="past"></div></aside>
+<article id="editor">
+<div class="bar">Issue <button id="case" class="bare end">Load VS Code #353796 ↗</button></div>
+<div class="inside">
+<div class="row"><input id="url" type="url" class="stretch" aria-label="Public GitHub issue URL" placeholder="Paste a GitHub issue URL"><button id="fetch">Import</button></div>
+<div class="row sub"><span id="issueid"></span><a hidden id="original" target="_blank" rel="noopener noreferrer">Open on GitHub ↗</a><button class="end bare" id="edit">Edit report</button></div>
+<div id="readingBox"><h1 id="heading"></h1><div id="reading"></div></div>
+<div id="editing" hidden>
 <label for="repo">Repository · optional</label><input id="repo" placeholder="owner/repo">
 <label for="title">Title</label><input id="title" maxlength="200">
-<label for="body">Description</label><textarea rows="9" id="body" maxlength="6000"></textarea>
-<button id="run" class="primary">Analyse issue &nbsp; →</button><small id="notice"></small><div role="status" id="status"></div>
+<label for="body">Description</label><textarea rows="10" id="body" maxlength="6000"></textarea>
+</div></div>
+<div class="actions"><div class="row wrap"><select id="mode" class="stretch" aria-label="Analysis mode"><option value="demo">Local demo</option><option value="github">GitHub + local rules</option><option value="web">Tavily + local rules</option><option value="live">Nebius + Tavily</option></select>
+<button id="run" class="primary">Analyse issue</button></div>
+<small id="notice"></small><p id="status" role="status"></p></div>
 </article>
-<details><summary>Recent reviews · this tab</summary><div id="past"></div><small>Last eight results. Opening one replaces the current draft. Refresh to clear.</small></details>
-<details id="setup"><summary>Connect Nebius and Tavily</summary><p id="keyinfo"></p><p>In the folder containing buglens.py, create a plain text file named <code>.env</code> and keep your existing GitHub token. Add only keys you have. Tavily + local rules requires just the Tavily key. Restart after saving.</p><pre>NEBIUS_API_KEY=your_key
-TAVILY_API_KEY=your_key</pre><p>Optional third line for your model ID<br><code>NEBIUS_MODEL=your_model_id</code></p><p>Keep this file private. Never commit it. Live requests may use provider credits.</p></details>
-</div>
-<div id="output" aria-live="polite">
-<article><div class="row"><h3>Triage suggestion</h3><span id="engine" class="badge right"></span></div><h2 id="label"></h2><p id="reason"></p><div id="log"></div>
-<hr><div class="row"><h3><span id="kind">Report details</span></h3><strong class="right" id="count"></strong></div><div id="checks"></div><small>Keyword checks only. No code executed or bug reproduced.</small>
-<hr><h3>Questions for the reporter</h3><ul id="questions"></ul></article>
-<article><div class="row"><h2>Evidence</h2><span class="badge right" id="num"></span></div><div id="refs"></div><small>Overlap compares title words. It does not measure certainty.</small></article>
-<article><div class="row"><h2>Draft reply</h2><button class="right" id="copy">Copy reply</button></div><textarea id="reply" aria-label="Editable draft" rows="5"></textarea><div class="row"><small>Review before sharing. Nothing is posted.</small><button id="save" class="right">Export review ↓</button></div></article>
-</div></div></main>
+<section id="review"><div class="tabs"><button id="overview" class="active">Triage</button><button id="evidence">Evidence <span id="num"></span></button><button id="response">Reply</button><button id="save" class="end">Export ↓</button></div>
+<div id="empty" class="inside" hidden><h2>Ready for review</h2><p>Check the report, choose a mode and run an analysis.</p></div>
+<div id="output" class="inside" aria-live="polite">
+<div id="summaryPane"><div id="savedNote" hidden>Saved result · 31 Dec 2026 · original run metrics</div><div class="row wrap"><span class="mono" id="engine"></span><span class="end" id="log"></span></div>
+<h2 id="label"></h2><p id="reason"></p>
+<button id="lead"></button><div id="contrast"></div>
+<div class="sub"><div class="row"><h3 id="kind">Report details</h3><span class="end" id="count"></span></div>
+<div id="checks"></div><small>Keyword checks only. No code executed or bug reproduced.</small></div>
+<div class="sub"><h3>Follow-up questions</h3><ul id="questions"></ul></div>
+<button id="draft">Review reply →</button></div>
+<div id="evidencePane" hidden><div id="refs"></div><small>Title overlap measures shared words. It is not a confidence score.</small></div>
+<div id="responsePane" hidden><h2>Draft reply</h2><p class="muted">Edit before copying. BugLens never posts to GitHub.</p><textarea id="reply" aria-label="Draft reply" rows="10"></textarea><button id="copy" class="primary">Copy reply</button></div>
+</div></section></main>
+<footer><span>● Local server</span><span class="end wide"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> Analyse</span><span class="end" id="health">Checking connections</span></footer>
+<dialog id="setup"><div class="row"><h2>Connections</h2><button class="end" id="close">Close</button></div><p id="keyinfo"></p><p>Configured means a key was found. Check the review for live request status.</p>
+<p>Keep your existing GitHub token. Add available keys to the private .env file beside buglens.py and restart.</p><pre>TAVILY_API_KEY=your_key
+NEBIUS_API_KEY=your_key
+NEBIUS_MODEL=your_model_id</pre><p>Never commit this file. Use only public reports. Live requests can consume credits.</p></dialog>
 <script>
+
 const $=id=>document.getElementById(id),put=(id,s)=>$(id).textContent=s;
 const samples={
 export:['CSV export drops accented names','Version 2.3.1 on Windows 11.\n\nSteps to reproduce\n1. Create a contact named José.\n2. Export contacts to CSV.\n3. Open the file in a text editor.\n\nExpected: José\nActual: Jos?\nThe same export works on Linux.'],
@@ -450,16 +526,16 @@ sync:['Sync fails after update','I updated yesterday and now sync fails.'],
 theme:['Theme resets on startup','Dark mode works on macOS but resets on Windows 11. Version 1.2.0. Steps: choose dark mode, close and reopen. Expected dark mode. Actual light mode.']};
 let last,source='',busy=false,tavilyReady=false,ready=false;
 function node(tag,s,cls=''){let el=document.createElement(tag);el.textContent=s;el.className=cls;return el}
-function invalidate(){last=null;$('output').hidden=true;put('status','Report changed. Analyse to update the review.')}
-function fill(){let a=samples[$('sample').value]||['',''];$('url').value=$('repo').value=source='';$('title').value=a[0];$('body').value=a[1];invalidate()}
+function invalidate(){if(last&&last.saved){$('run').hidden=$('mode').hidden=$('edit').hidden=false;notice()}last=null;$('output').hidden=true;$('empty').hidden=false;$('save').hidden=true;put('num','');pane(0);put('status','Report changed. Analyse to update the review.')}
+function fill(){let a=samples[$('sample').value]||['',''];$('url').value=$('repo').value=source='';$('title').value=a[0];$('body').value=a[1];invalidate();showReport()}
 function notice(){put('notice',$('mode').value==='web'?'Sends the public title and repository to Tavily and searches GitHub when a repo is set. Local rules draft the reply. Nebius is off.':$('mode').value==='github'?'Searches GitHub with public issue keywords. Analysis runs locally.':$('mode').value==='live'?'Public data only. Sends the report to Nebius and search terms to Tavily and GitHub. Remove sensitive data first.':'Local rules only. Example sources are fictional. Import contacts GitHub.')}
 async function api(path,data){
 let r=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
 let o=await r.json();if(!r.ok)throw Error(o.error);return o}
 function draw(d){
-last=d; $('output').hidden=false;
+last=d; $('output').hidden=false;resultHead(d);
 for(let k of ['label','reason'])put(k,d[k]);
-put('engine',$('mode').value==='demo'?'Demo · local rules':$('mode').value==='github'?'GitHub · local rules':d.mode);put('log',Object.entries(d.status).map(([k,v])=>k+' · '+v).join('   /   '));
+put('engine',d.saved?'Saved · local rules':$('mode').value==='demo'?'Demo · local rules':$('mode').value==='github'?'GitHub · local rules':d.mode);put('log',(d.saved?'Recorded · ':'')+Object.entries(d.status).map(([k,v])=>k+' · '+v).join('   /   '));
 put('kind','Proposed change' in d.checks?'Proposal details':'Report details');
 let n=Object.values(d.checks).filter(Boolean).length;put('count',n+' / 5 detected');
 $('checks').replaceChildren(...Object.entries(d.checks).map(([k,v])=>node('span',(v?'✓ ':'? ')+k,'badge '+(v?'ok':'warn'))));
@@ -467,7 +543,7 @@ $('questions').replaceChildren(...d.questions.map(q=>node('li',q)));
 $('reply').value=d.reply;put('num',d.refs.length+(d.refs.length===1?' source':' sources'));$('refs').replaceChildren();
 if(d.tavily && d.status.Tavily==='OK'){
 const info=d.tavily, box=node('details','');
-box.append(node('summary','Tavily · '+info.returned+' HTTPS results · '+info.retained+' unique links in evidence'));
+box.append(node('summary','Tavily · '+info.returned+' HTTPS results · '+info.retained+' retained'));
 box.append(node('p','Query · '+info.query,'muted'),node('p','Background links are for manual review only. Only numbered sources can inform the suggestion.','muted'));
 for(const row of info.rows){
 let section=node('section',''),link=node(row.url?'a':'strong',row.title);
@@ -483,6 +559,7 @@ d.refs.forEach((r,i)=>{
 let s=node('section',''),a=node(r.url?'a':'strong','['+(i+1)+'] '+r.title);
 if(r.url){a.href=r.url;a.target='_blank';a.rel='noopener noreferrer'}
 s.append(a,node('p',r.text),node('span',r.provider,'badge'),' ',node('span',r.score+'% title overlap','badge'));
+if(r.phrase_match && d.phrase){let para=s.querySelector('p');let pos=r.text.toLowerCase().indexOf(d.phrase.toLowerCase());if(pos>=0)para.replaceChildren(r.text.slice(0,pos),node('mark',r.text.slice(pos,pos+d.phrase.length)),r.text.slice(pos+d.phrase.length))}
 if(r.phrase_match)s.append(' ',node('span','Message found','badge ok'));
 if(d.label==='Possible regression' && r.phrase_match && d.mode==='Local rules')
 s.append(node('p','This excerpt contains the reported message. Check the affected builds before concluding that the cause is shared.'));
@@ -499,19 +576,20 @@ $('refs').append(s)
 })}
 async function act(importing=false){
 if(busy)return;
+if(!importing&&last&&last.saved)return;
 if(!importing&&$('url').value.trim()!==source){put('status','Import the new URL first or select Custom issue.');return}
 let live=$('mode').value==='live',web=$('mode').value==='web';
-if(!importing&&web&&!tavilyReady){$('setup').open=true;put('status','Add TAVILY_API_KEY locally and restart.');return}
-if(!importing&&live&&!ready){$('setup').open=true;put('status','Add your keys locally, then restart.');return}
+if(!importing&&web&&!tavilyReady){$('setup').showModal();put('status','Add TAVILY_API_KEY locally and restart.');return}
+if(!importing&&live&&!ready){$('setup').showModal();put('status','Add your keys locally, then restart.');return}
 busy=true;invalidate();put('status',importing?'Reading GitHub…':live?'Searching sources and preparing a review…':'Analysing…');
 const controls=document.querySelectorAll('input,select,button,textarea');controls.forEach(e=>e.disabled=true);
 try{
 let d=await api(importing?'import':'analyse',{url:importing?$('url').value:source,live,web,github:$('mode').value==='github',repo:$('repo').value,title:$('title').value,body:$('body').value,sample:$('sample').value});
-if(importing){source=d.url;for(let k of ['repo','title','body'])$(k).value=d[k];$('sample').value='';put('status','Imported. Review the report before analysing.')}
+if(importing){source=d.url;if($('mode').value==='demo')$('mode').value='github';notice();for(let k of ['repo','title','body'])$(k).value=d[k];$('sample').value='';showReport();$('editor').scrollTop=0;put('status','Imported. Review the report before analysing.');if(window.innerWidth<1051)$('editor').scrollIntoView()}
 else{draw(d);remember(d);put('status',Object.values(d.status).some(v=>v!=='OK')?'Partial result. Check the provider status under the suggestion.':'')}
 }catch(e){put('status',e.message)}finally{busy=false;controls.forEach(e=>e.disabled=false)}}
 $('run').onclick=()=>act();$('fetch').onclick=()=>act(true);
-$('mode').onchange=()=>{notice();invalidate();if(!ready&&$('mode').value==='live')$('setup').open=true};
+$('mode').onchange=()=>{notice();invalidate();if((!ready&&$('mode').value==='live')||(!tavilyReady&&$('mode').value==='web'))$('setup').showModal()};
 $('sample').onchange=fill;
 for(let k of ['repo','title','body'])$(k).oninput=()=>{$('sample').value='';invalidate()};
 $('url').oninput=()=>{invalidate();put('status','Click Import to load this URL before analysing.')};
@@ -525,23 +603,116 @@ let b=node('button',item.d.label+' · '+item.d.issue.title);
 b.onclick=()=>{if(busy)return;source=$('url').value=item.source;
 $('sample').value=item.sample;$('mode').value=item.mode;notice();
 for(let k of ['repo','title','body'])$(k).value=item.d.issue[k];
-draw(item.d);put('status','Restored earlier review. Analyse again for fresh results.')};return b}))
+notice();draw(item.d);put('status','Restored earlier review. Analyse again for fresh results.')};return b}))
 }
-$('dark').onclick=()=>put('dark',document.body.classList.toggle('dark')?'Light':'Dark');
+$('dark').onclick=()=>put('dark',document.body.classList.toggle('light')?'Dark':'Light');
 $('load').onclick=async()=>{
 if(busy)return;
-busy=true;invalidate();put('status','');$('load').disabled=true;$('inbox').replaceChildren();put('msg','Loading public issues…');
+busy=true;$('load').disabled=true;$('inbox').replaceChildren();put('msg','Loading public issues…');
 try{
 let items=await api('inbox',{repo:$('browse').value});
-put('msg',items.length+' issues from the latest 30 updated items. Sorted by details detected, then comments. Select one to import.');
+$('filter').hidden=!items.length;$('filter').value='';put('msg',items.length+' open · sorted by detail count');
 for(let item of items){
 let b=node('button','#'+item.number+' · '+item.title);
-b.append(node('div',item.checks+'/5 details · '+item.comments+' comments','muted'));
-b.onclick=async()=>{if(busy)return;$('url').value=item.url;$('mode').value='github';notice();await act(true);if(source===item.url){$('tray').open=false;put('status','Imported from GitHub. Click Analyse issue to compare reports.')}};
+b.dataset.url=item.url;b.append(node('div',item.checks+'/5 details · '+item.comments+' comments','muted'));
+b.onclick=async()=>{if(busy)return;$('url').value=item.url;notice();await act(true);};
 $('inbox').append(b)}
 }catch(e){put('msg',e.message+' You can still select Custom issue in Local demo and paste a public report.')}finally{busy=false;$('load').disabled=false}
 };
-fill();notice();act();api('config',{}).then(d=>{ready=d.ready;tavilyReady=d.tavilyReady;put('keyinfo',d.message)}).catch(()=>put('keyinfo','Server unavailable.'));
+const buttons=['overview','evidence','response'],panes=['summaryPane','evidencePane','responsePane'];
+function pane(n){
+buttons.forEach((id,i)=>{$(id).classList.toggle('active',i===n);$(id).setAttribute('aria-pressed',String(i===n));$(panes[i]).hidden=i!==n});
+$('review').scrollTop=0
+}
+buttons.forEach((id,i)=>$(id).onclick=()=>pane(i));
+$('lead').onclick=()=>pane(1);$('draft').onclick=()=>pane(2);
+$('settings').onclick=()=>$('setup').showModal();$('close').onclick=()=>$('setup').close();
+$('collapse').onclick=()=>$('desk').classList.toggle('compact');
+$('filter').oninput=()=>{for(const b of $('inbox').children)b.hidden=!b.textContent.toLowerCase().includes($('filter').value.trim().toLowerCase())};
+function showReport(editing=false){
+$('readingBox').hidden=editing;$('editing').hidden=!editing;
+put('edit',editing?'Preview':'Edit report');
+put('heading',$('title').value||'Untitled issue');
+put('crumb',$('repo').value||($('sample').value?'Local examples':'Custom issue'));
+put('issueid',source?'#'+source.split('/').filter(Boolean).pop():$('sample').value?'Fictional example':'Manual report');
+$('original').hidden=!source;if(source)$('original').href=source;
+const text=$('body').value||'No description provided.';
+$('reading').replaceChildren();
+const needle=last&&last.phrase;
+const pos=needle?text.toLowerCase().indexOf(needle.toLowerCase()):-1;
+if(pos>=0)$('reading').append(text.slice(0,pos),node('mark',text.slice(pos,pos+needle.length)),text.slice(pos+needle.length));
+else put('reading',text);
+if($('sample').value==='export'){
+ const first=text.split('Expected:')[0].trimEnd(),diff=node('div','','diff');
+ for(const [field,value] of [['Expected','José'],['Actual','Jos?']]){
+ let row=node('div','','pair');row.append(node('span',field),value);diff.append(row)}
+ $('reading').replaceChildren(node('div',first),diff,node('div','The same export works on Linux.'))
+}
+for(let k of Object.keys(samples))$('ex'+k).classList.toggle('selected',k===$('sample').value);
+for(let b of $('inbox').children)b.classList.toggle('selected',b.dataset.url===source)
+}
+$('edit').onclick=()=>showReport($('editing').hidden);
+$('custom').onclick=()=>{$('sample').value='';fill();showReport(true);$('title').focus()};
+$('case').onclick=()=>{$('url').value='https://github.com/microsoft/vscode/issues/353796';return act(true)};
+for(let k of Object.keys(samples))$('ex'+k).onclick=()=>{$('mode').value='demo';$('sample').value=k;fill();notice();act()};
+$('url').onkeydown=e=>{if(e.key==='Enter'&&!e.ctrlKey)act(true)};
+$('browse').onkeydown=e=>{if(e.key==='Enter'&&!e.ctrlKey)$('load').click()};
+document.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!$('setup').open){e.preventDefault();act()}};
+// Short reconstruction of the team's 31 Dec review. This never calls an API.
+const caseURL='https://github.com/microsoft/vscode/issues/353796';
+function replay(){
+ if(busy)return;
+ const phrase='This connection is read-only';
+ const title='GitHub environments: every remote client connection is read-only since 1.151.0';
+ const body='The reporter describes remote connections becoming read-only after an update.\n\nReported message\n“'+phrase+'”\n\nVersion mentioned    1.151.0\nPlatform mentioned   macOS\n\nThis is an abridged case from our 31 December test. Use the import button for the current issue.';
+ const questions=['Which exact build last worked before 1.151.0 with the same settings?','Which builds are running on the client and remote host, and did they update together?'];
+ const refs=[{title:'Remote GitHub Environment connections become read-only after Agents update',url:'https://github.com/microsoft/vscode/issues/353668',text:'This connection is read-only. You can view sessions, but you cannot create sessions, send messages, or make changes.',phrase_match:true,provider:'GitHub',score:21,compare:[['Versions','1.151.0, 27.3, 1.149','—'],['Platforms','macOS','—'],['Errors','—','—']]}];
+ const rows=[
+ ['Read-only editor article','https://hatchjs.com/vscode-cannot-edit-in-read-only-editor/'],
+ ['Zowe Explorer troubleshooting','https://docs.zowe.org/v3.1.x/troubleshoot/ze/troubleshoot-ze'],
+ ['Read-only editor tutorial','https://www.youtube.com/watch?v=rUJTG872OD8'],
+ ['Same tutorial, alternate URL','https://www.youtube.com/watch?v=rUJTG872OD8&xstg=CAMSBhUDze3xHw%3D%3D'],
+ ['VS Code #4873 · Add read-only mode','https://github.com/microsoft/vscode/issues/4873']
+ ].map(([title,url],i)=>({title,url,reason:i===1?'Background only':'Below evidence threshold or rank cutoff'}));
+ const d={saved:true,issue:{title,body,repo:'microsoft/vscode'},mode:'Saved run · local rules',label:'Possible regression',reason:'The reporter noticed the change after an update. Both reports contain the same message. The first affected build and root cause remain unverified.',refs,phrase,questions,reply:'Thanks for flagging this change since 1.151.0. '+questions.join(' '),checks:{Environment:true,Version:true,Steps:true,'Expected result':true,'Actual result':true},status:{GitHub:'OK',Tavily:'OK'},citations:[],excluded:5,searches:['repo:microsoft/vscode is:issue "'+phrase+'"'],tavily:{query:'microsoft/vscode "'+phrase+'" troubleshooting documentation',rows,returned:5,retained:0}};
+ $('sample').value='';$('mode').value='github';source=$('url').value=caseURL;
+ for(let k of ['title','body','repo'])$(k).value=d.issue[k];
+ draw(d);$('editor').scrollTop=0;put('status','Saved review · 31 Dec 2026. Abridged from our test. No live requests.');
+}
+$('replay').onclick=replay;
+function excerpt(text,key){
+ let p=node('div','','fragment'),start=key?text.toLowerCase().indexOf(key.toLowerCase()):-1;
+ if(start<0){p.textContent=text.slice(0,180);return p}
+ let lo=Math.max(0,start-42),hi=start+key.length+85;
+ p.append((lo?'…':'')+text.slice(lo,start),node('mark',text.slice(start,start+key.length)),text.slice(start+key.length,hi)+(hi<text.length?'…':''));
+ return p
+}
+function comparison(d,r){
+ $('contrast').replaceChildren();
+ if(!r)return;
+ let detail=node('div','','matchtext');
+ let tags=r.url.match(/issues\/(\d+)/);
+ detail.append(node('div',(tags?'#'+tags[1]+' · ':'')+r.title,'refTitle'));
+ detail.append(excerpt(r.text,d.phrase));
+ let note=r.phrase_match?'Same message. A common cause still needs verification.':'Check the steps and versions before linking these reports.';
+ detail.append(node('small',note));
+ $('contrast').append(detail);
+}
+
+function resultHead(d){
+$('editor').scrollTop=0;
+$('savedNote').hidden=!d.saved;
+$('run').hidden=!!d.saved;$('mode').hidden=!!d.saved;$('edit').hidden=!!d.saved;
+if(d.saved)put('notice','Select Import above to load the complete issue and start a new analysis.');
+showReport();pane(0);$('empty').hidden=true;$('save').hidden=false;
+let r=d.refs.find(x=>x.phrase_match)||d.refs[0];
+$('lead').replaceChildren(node('small',r?(r.phrase_match?'Reported message found':'Related source')+' · '+r.provider+' ↗':'Inspect search results →'));
+comparison(d,r);
+if(r)$('lead').append(node('small',r.score+'% title overlap · inspect evidence →'));
+if(window.innerWidth<741&&source)$('review').scrollIntoView()
+}
+
+fill();notice();act();api('config',{}).then(d=>{ready=d.ready;tavilyReady=d.tavilyReady;put('keyinfo',d.message);put('health',d.message)}).catch(()=>put('keyinfo','Server unavailable.'));
 </script></html>"""
 
 class Desk(BaseHTTPRequestHandler):
