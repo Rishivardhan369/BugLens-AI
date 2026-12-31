@@ -614,7 +614,7 @@ NEBIUS_MODEL=your_model_id</pre><p>Never commit this file. Use only public repor
 
 const $=id=>document.getElementById(id),put=(id,s)=>$(id).textContent=s;
 const samples={
-upload:['Application crashes when uploading large files','Windows 11 · Python 3.12 · Package 2.3.1\\n\\nSteps to reproduce\\n1. Select a 100 MB document.\\n2. Click Upload.\\n\\nExpected: Upload completes.\\nActual: The application closes. A 5 MB file works.'],
+upload:['Application crashes when uploading large files','Windows 11 · Python 3.12 · Package 2.3.1\n\nSteps to reproduce\n1. Select a 100 MB document.\n2. Click Upload.\n\nExpected: Upload completes.\nActual: The application closes. A 5 MB file works.'],
 export:['CSV export drops accented names','Version 2.3.1 on Windows 11.\n\nSteps to reproduce\n1. Create a contact named José.\n2. Export contacts to CSV.\n3. Open the file in a text editor.\n\nExpected: José\nActual: Jos?\nThe same export works on Linux.'],
 sync:['Sync fails after update','I updated yesterday and now sync fails.'],
 theme:['Theme resets on startup','Dark mode works on macOS but resets on Windows 11. Version 1.2.0. Steps: choose dark mode, close and reopen. Expected dark mode. Actual light mode.']};

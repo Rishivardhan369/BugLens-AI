@@ -59,3 +59,11 @@ class PatternTests(TestCase):
 
     def test_empty_missing_fields(self):
         self.assertFalse(b.evidence(self.title,[dict(title=self.other)],'Windows 11')[0]['differences'])
+
+    def test_upload_line_breaks(self):
+        import ast
+        line = next(x for x in b.PAGE.splitlines() if x.startswith('upload:'))
+        _, body = ast.literal_eval(line.partition(':')[2].rstrip(','))
+        self.assertNotIn(r'\n', body)
+        self.assertIn('\n\nSteps to reproduce\n1. Select a 100 MB document.\n2. Click Upload.\n\nExpected:', body)
+        self.assertIn('\nActual:', body)
