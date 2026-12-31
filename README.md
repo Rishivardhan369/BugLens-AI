@@ -92,3 +92,12 @@ These deliberately challenging examples were designed with knowledge of the rule
 ## A separate check with public GitHub reports
 
 Run `python real_check.py` offline. [The evaluation notes](EVALUATION.md) link to the original Flutter reports and explain what the numbers mean. In a ten-candidate pool, nine known targets ranked in the first three before filtering. Two met the evidence threshold, six more were available as manual leads and two were missed. These counts do not measure live GitHub search quality.
+Nebius Integration Status
+
+BugLens AI integrates Nebius Token Factory for AI-assisted GitHub issue triage, evidence-based classification, follow-up questions, and maintainer response drafting.
+
+The integration includes API request handling, structured response validation, source quotation verification, and automatic fallback to local rule-based analysis.
+
+Live Nebius inference verification is currently pending due to account verification and API credential availability. The application supports offline demonstration and simulated API response testing.
+
+Once API credentials become available, the existing Nebius integration can be enabled and live-tested without architectural changes.
