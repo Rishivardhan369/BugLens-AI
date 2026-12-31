@@ -11,7 +11,7 @@ def page(title, text='', url='https://example.org/article'):
 
 def answer(**changes):
     obj=dict(label='Possible bug', reason='See [1].', questions=['Which build?'],
-             citations=[1], reply='Please share the build.')
+             support={'1':'Settings pane missing'},citations=[1], reply='Please share the build.')
     obj.update(changes)
     return dict(choices=[dict(message=dict(content=json.dumps(obj)))])
 

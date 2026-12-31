@@ -2,7 +2,7 @@
 import buglens as b
 import threading, subprocess, json, re
 with b.ThreadingHTTPServer(('127.0.0.1',0),b.Desk) as server:
- threading.Thread(target=server.serve_forever,daemon=True).start()
+ worker=threading.Thread(target=server.serve_forever)
  js=b.PAGE.split('<script>')[1].split('</script>')[0]
  stub="""
 const assert=require('assert'),window={innerWidth:1200};
@@ -51,7 +51,12 @@ ids.replacement.value='Possible bug';ids.replacement.onchange();
 assert.equal(last.review.plan.length,7);
 ids.steps.children[0].children[0].checked=true;ids.steps.children[0].children[0].onchange();
 replay();assert.equal(last.review.action,'pending');assert(last.review.plan.some(x=>x.step.includes('client and host')));assert.equal(last.label,'Possible regression');assert.equal(ids.guidance.children.length,0);
-ids.exsync.onclick();await wait();assert.equal(last.label,'Needs details');assert.equal(last.review.action,'pending');ids.past.children[1].onclick();assert.equal(ids.reply.value,'Edited');assert.equal(ids.note.value,'Need another test');assert.equal(ids.choice.value,'override');assert.equal(ids.progress.textContent,'1 / 7');console.log('Desk flow OK')
+ids.exsync.onclick();await wait();assert.equal(last.label,'Needs details');assert.equal(last.review.action,'pending');ids.past.children[1].onclick();assert.equal(ids.reply.value,'Edited');assert.equal(ids.note.value,'Need another test');assert.equal(ids.choice.value,'override');assert.equal(ids.progress.textContent,'1 / 7');draw({...last,manualLeads:[{title:'Second result',url:'https://github.com/a/b/issues/1',shared:['remote','editor']}]});assert(ids.refs.children.length>0);console.log('Desk flow OK')
 })()
 """
- subprocess.run(['node','-'],input=stub+js+checks,encoding='utf8',check=True,timeout=20)
+ worker.start()
+ try:
+  subprocess.run(['node','-'],input=stub+js+checks,encoding='utf8',check=True,timeout=20)
+ finally:
+  server.shutdown()
+  worker.join()

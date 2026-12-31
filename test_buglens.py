@@ -28,7 +28,7 @@ class Review(unittest.TestCase):
             if 'api.github' in url: return dict(items=[dict(html_url=issue,title='test')])
             if 'api.tavily' in url: return dict(results=[dict(title='Settings pane missing',url='https://example.org/settings')])
             self.assertIn('Settings',data['messages'][1]['content'])
-            obj=dict(label='Needs details',reason='Missing version.',reply='Which version?',questions=['Version?'],citations=[1])
+            obj=dict(label='Needs details',reason='Missing version.',reply='Which version?',questions=['Version?'],support={'1':'Settings pane missing'},citations=[1])
             return dict(choices=[dict(message=dict(content=b.json.dumps(obj)))])
         with patch.object(b,'request',side_effect=mock):
             r=b.triage(dict(title='Settings pane missing',live=True,repo='a/b',url=issue))

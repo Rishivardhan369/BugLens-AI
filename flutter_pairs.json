@@ -1,0 +1,62 @@
+[
+  {
+    "report": "164936",
+    "title": "Flutter app now crashes on real phone Android 8.1.0/API level 27, when previously succeeded",
+    "target": "163532",
+    "related": "Check failed: android_context_->IsValid(). Could not create surface from invalid Android context"
+  },
+  {
+    "report": "162813",
+    "title": "[webview_flutter_android] Webview freeze/crash on Android 10",
+    "target": "160854",
+    "related": "Flutter 3.27.x Platform Views freezes or crashes on Android 10"
+  },
+  {
+    "report": "192530",
+    "title": "[tool][Android] --target-platform android-arm64 produces a bundle Play serves to 32-bit devices without libflutter.so, causing a permanent crash on launch",
+    "target": "115414",
+    "related": "[tool] Some plugins cause other architecture files to be included when building with `flutter build apk --target-platform`"
+  },
+  {
+    "report": "179787",
+    "title": "[FLUTTER WEB v3.38.4] When focusing on a text field, soft keyboard makes the web page shifts upward unexpectedly.",
+    "target": "124205",
+    "related": "[Web] Textinput is placed with offset above the keyboard when focused"
+  },
+  {
+    "report": "167714",
+    "title": "flutter_plugin_android_lifecycle incompatible with AGP 8.3.2 – \"different roots\" & build failures",
+    "target": "105395",
+    "related": "Android build fails with certain plugins if project is in a different drive (from sdk)"
+  },
+  {
+    "report": "171337",
+    "title": "Android app fails to compile on macOS when there is a space in the volume name",
+    "target": "169394",
+    "related": "Flutter throws `Failed to create parent directory ` error when building for android if space in the user folder name after upgrading to flutter 3.32.0,"
+  },
+  {
+    "report": "192489",
+    "title": "Windows Debug/Profile crash in flutter_windows.dll (0xc0000005) with Impeller OpenGLESSDF; Release and Chrome OK",
+    "target": "191069",
+    "related": "[Windows] Random crash 0xC0000005 in Dart VM profiler (ProfilerNativeStackWalker) during debug/profile runs"
+  },
+  {
+    "report": "195144",
+    "title": "[Windows][3.47.6] Null parent crash in AccessibilityBridge::CreateRemoveReparentedNodesUpdate after route dismissal",
+    "target": "175041",
+    "related": "[windows] AccessibilityBridge::CreateRemoveReparentedNodesUpdate crash"
+  },
+  {
+    "report": "163829",
+    "title": "PlatformException(recreating_view, trying to create an already created view, view id: '0', null)",
+    "target": "110381",
+    "related": "[macOS] UiKitView throws a \"PlatformException(recreating_view, trying to create an already created view, view id: '0', null)\" after hot-restart"
+  },
+  {
+    "report": "183990",
+    "title": "[tool_crash] _Exception",
+    "target": "179857",
+    "related": "[tool_crash] Exception: Unsupported platform name \"multiple\""
+  }
+]

@@ -37,7 +37,7 @@ The combined mode sends the report and shortlisted sources to a chat model for c
 No. The regression clue came from the title. Tavily supplied candidates for review. None supported this symptom strongly enough to include.
 
 **How accurate is it?**  
-We have functional checks and a small number of examples. We need a labelled dataset and maintainer feedback before claiming accuracy. A next evaluation would measure how often the top three matches contain a known duplicate and how often unrelated reports are linked.
+We have functional checks and a small number of examples. We also checked ten public duplicate closures against a fixed title pool. Two known targets cleared the strict filter, another six were manual leads. We still need larger independent evaluation before claiming accuracy. A next evaluation would measure how often the top three matches contain a known duplicate and how often unrelated reports are linked.
 
 **What could go wrong?**  
 A shared error can have several causes. Templates can fool keyword checks. Two URLs can lead to the same video. A maintainer should inspect sources before responding.
@@ -58,7 +58,7 @@ Click Evidence and show the two sources, then Reply. Explain that the fictional 
 
 Scroll down in Triage to show the reproduction plan. Leave unperformed checks unticked. Open Reply, change the classification to Possible bug and write “The reports describe different setups. I need a controlled comparison before linking them.” Edit the draft, then export the review. Show how the original suggestion and the maintainer decision remain separate.
 
-If asked about evaluation, run `python benchmark.py`. On 20 synthetic pairs the rules found eight of ten intended matches with four false alarms. Explain one mistake. Real-world accuracy needs a larger independent set of maintainer-labelled reports.
+If asked about evaluation, run `python benchmark.py`. On 20 synthetic pairs the rules found nine of ten intended matches with two false alarms. These examples informed development. Explain one mistake. Real-world accuracy needs a larger independent set of maintainer-labelled reports.
 
 ## Verifying this revision
 
@@ -66,3 +66,10 @@ If asked about evaluation, run `python benchmark.py`. On 20 synthetic pairs the 
 2. Open Reply, change the classification, add a note and edit one sentence. Click Export. Open the JSON and compare originalDraft, reply, review.finalLabel and review.note.
 3. Load the full VS Code issue for a fresh run. Click Edit report to inspect template comments. Use Tavily + local rules, then open Evidence. Explain which signals qualified each result. If none qualified, show the rejected results. Avoid quoting old counts as current.
 4. In combined mode an empty shortlist skips Nebius. A valid source number tells you which excerpt to inspect. It cannot prove the model interpreted it correctly.
+
+## Release checklist
+
+- Run `python -m unittest`, then `python check_ui.py` if Node is installed. Run both benchmark scripts before the demo.
+- Start `python buglens.py`. Use the new browser tab. The local port changes on restart.
+- If GitHub, Tavily or Nebius fails, show the status. Switch to the saved review and identify it as a reconstruction, or use Large file upload for a fresh local run.
+- Keep the public repository link ready. Check the actual Unstop submission form for required fields. Keep .env and local exports private.

@@ -155,7 +155,7 @@ class SearchAudit(TestCase):
         self.assertEqual(audit['retained'],1)
         self.assertEqual(audit['returned'],5)
         self.assertIn('"This connection is read-only"',audit['query'])
-        self.assertEqual([x['reason'] for x in audit['rows']],['Original report','Also found by GitHub [1]','Repeated link','Background only','Below evidence threshold or rank cutoff'])
+        self.assertEqual([x['reason'] for x in audit['rows']],['Original report','Also found by GitHub [1]','Repeated link','Background only','Below evidence threshold'])
     def test_untrusted_url(self):
         row=b.audit_web('hello','',[dict(url='https://bad site/x')],[],'test')['rows'][0]
         self.assertEqual(row['url'],'')
