@@ -53,3 +53,9 @@ Select Saved review. Say “This is an abridged replay of our 31 December test. 
 Select **Large file upload**. Say “These two fictional titles share only one word, uploading. Our rules recognise that the app closing unexpectedly and crashing describe a similar symptom. We flag a possible duplicate. Three environment details differ, so we would keep the file and software versions constant and change only the operating system. The guide gives us a second check, the upload size limit.”
 
 Click Evidence and show the two sources, then Reply. Explain that the fictional guide illustrates the interface. Use the saved VS Code review to explain what happened in the actual GitHub and Tavily test.
+
+## Close the demo with a human decision
+
+Scroll down in Triage to show the reproduction plan. Leave unperformed checks unticked. Open Reply, change the classification to Possible bug and write “The reports describe different setups. I need a controlled comparison before linking them.” Edit the draft, then export the review. Show how the original suggestion and the maintainer decision remain separate.
+
+If asked about evaluation, run `python benchmark.py`. On 20 synthetic pairs the rules found eight of ten intended matches with four false alarms. Explain one mistake. Real-world accuracy needs a larger independent set of maintainer-labelled reports.

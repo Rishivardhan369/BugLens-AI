@@ -15,7 +15,7 @@ Python 3.9+ and Git are enough. No pip packages, Node build or database required
 
 Your browser opens on a local address. Keep the terminal open. Press Ctrl+C to stop. If you already have the repo, start from the test command.
 
-Select **Saved review** in the left column to explore a shortened reconstruction of the 31 December test. This needs no credentials. For a fresh review, click **Load VS Code #353796**, check that the issue was imported, choose the analysis mode and click **Analyse issue**. Ctrl+Enter also runs analysis. Switch to **Evidence** for the full comparison and **Reply** to edit and copy the draft. Export before switching reports. Recent reviews retain only the original drafts in this tab.
+Select **Saved review** in the left column to explore a shortened reconstruction of the 31 December test. This needs no credentials. For a fresh review, click **Load VS Code #353796**, check that the issue was imported, choose the analysis mode and click **Analyse issue**. Ctrl+Enter also runs analysis. Switch to **Evidence** for the full comparison and **Reply** to edit and copy the draft. Export before switching reports. The last eight analyses in this tab retain edits, checklist progress and decisions until refresh. Export the saved walkthrough before switching away.
 
 ## Why a matching message matters
 
@@ -68,3 +68,18 @@ Click **Large file upload** for a fictional offline example. Two titles have 9% 
 The local matcher uses a small English vocabulary for upload, download, export, sign-in and startup combined with crashes, freezes or timeouts. It can miss paraphrases. Different recognised patterns and certain negative phrases suppress the local duplicate label. When initial GitHub search misses the pattern and there is no extracted error name, one additional repository search may run. Quoted-message filtering still applies. Differences require one value per field on both sides. Verify all fields against the original reports.
 
 **Check next** quotes a short troubleshooting passage from a shortlisted Tavily result or the fictional sample guide. It requires a matching message, error, action and symptom pair, or substantial title overlap. For a shared GitHub and Tavily URL the retained excerpt may come from GitHub. Review the linked context before trusting any advice. An empty panel means no passage qualified. Tests for this feature simulate Tavily responses.
+
+## From suggestion to decision
+
+Scroll down in **Triage** to see the manual plan. It uses local templates, recognised symptoms and environment clues. Tick steps as you work. In **Reply**, accept, reject, defer or change the suggested classification and add a note. Edit the reply separately. **Export** writes JSON with the initial label, original draft, edited reply and a review object containing the decision and checklist. A rejected or pending decision has no final label. The verified flag stays false because the app cannot verify reproduction. Check exports for sensitive content before sharing.
+
+## Reproducible offline check
+
+Run `python benchmark.py` to compare local duplicate suggestions against a title-only baseline with a 45% overlap threshold. The 20 hand-labelled synthetic pairs include ten intended matches and ten distractors. Each trial supplies one candidate directly. The labels represent intended symptom similarity. They do not establish that two issues have the same cause.
+
+| Method | Correct | True positives | False positives | False negatives | True negatives | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Title overlap | 5/20 | 3 | 8 | 7 | 2 | 27.3% | 30% |
+| Local rules | 14/20 | 8 | 4 | 2 | 6 | 66.7% | 80% |
+
+These deliberately challenging examples were designed with knowledge of the rules. They are too small and selective to estimate real-world accuracy. The script prints every mistake. For example, the rules confuse avatar and invoice uploads and miss a paraphrase about pasting text. This check excludes retrieval, provider inference, the rest of the classification labels and the quality of drafted replies.

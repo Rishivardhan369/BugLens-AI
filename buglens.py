@@ -539,6 +539,12 @@ dialog{width:min(460px,94vw);color:var(--ink);background:var(--base);border:1px 
 #review .tabs{gap:16px}
 @media(max-width:740px){#editor .actions{position:static}#review .tabs{gap:12px}}
 @media(max-width:395px){#dark{margin-left:auto}header .logo{display:none}#review .tabs{gap:9px}#review .tabs button{font-size:12px}}
+#planTitle,#progress{font-size:13px}#progress{color:var(--accent);font-family:var(--mono)}
+.task{display:flex;gap:10px;align-items:flex-start;margin:10px 0;color:var(--soft);font-size:13px}
+.task input{width:15px;height:15px;flex:none;margin:3px 0 0;accent-color:var(--accent)}
+.task input:checked+span{color:var(--dim);text-decoration:line-through}
+#decision{margin-bottom:20px}#decision select{width:100%;margin:8px 0 0}
+#note{margin:9px 0}#resolution{color:var(--accent);font-size:12px}
 </style></head>
 <body>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -589,9 +595,15 @@ dialog{width:min(460px,94vw);color:var(--ink);background:var(--base);border:1px 
 <div class="sub"><div class="row"><h3 id="kind">Report details</h3><span class="end" id="count"></span></div>
 <div id="checks"></div><small>Keyword checks only. No code executed or bug reproduced.</small></div>
 <div class="sub"><h3>Follow-up questions</h3><ul id="questions"></ul></div>
-<button id="draft">Review reply →</button></div>
+<div class="sub"><div class="row"><h3 id="planTitle"></h3><span id="progress" class="end"></span></div>
+<div id="steps"></div><small>Manual checklist · BugLens runs no tests on the reported project.</small></div>
+<button id="draft">Review decision &amp; reply →</button></div>
 <div id="evidencePane" hidden><div id="refs"></div><small>Title overlap measures shared words. It is not a confidence score.</small></div>
-<div id="responsePane" hidden><h2>Draft reply</h2><p class="muted">Edit before copying. BugLens never posts to GitHub.</p><textarea id="reply" aria-label="Draft reply" rows="10"></textarea><button id="copy" class="primary">Copy reply</button></div>
+<div id="responsePane" hidden><div id="decision"><div class="row wrap"><h3>Maintainer decision</h3><span class="end" id="resolution" role="status"></span></div>
+<select id="choice" aria-label="Maintainer decision"><option value="pending">Decide later</option><option value="accept">Accept suggestion</option><option value="reject">Reject suggestion</option><option value="override">Change classification</option></select>
+<select hidden id="replacement" aria-label="New classification"><option value="">Choose a classification</option><option>Possible regression</option><option>Feature request</option><option>Possible duplicate</option><option>Needs details</option><option>Environment difference</option><option>Possible bug</option><option>Usage question</option><option>Unclear</option></select>
+<textarea id="note" aria-label="Decision notes" rows="2" placeholder="Why did you make this decision? (optional)"></textarea>
+<small>Local only · Export to keep your decision and checklist. Review the draft separately.</small></div><h2>Draft reply</h2><p class="muted">Edit before copying. BugLens never posts to GitHub.</p><textarea id="reply" aria-label="Draft reply" rows="10"></textarea><button id="copy" class="primary">Copy reply</button></div>
 </div></section></main>
 <footer><span>● Local server</span><span class="end wide"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> Analyse</span><span class="end" id="health">Checking connections</span></footer>
 <dialog id="setup"><div class="row"><h2>Connections</h2><button class="end" id="close">Close</button></div><p id="keyinfo"></p><p>Configured means a key was found. Check the review for live request status.</p>
@@ -614,6 +626,67 @@ function notice(){put('notice',$('mode').value==='web'?'Sends the public title a
 async function api(path,data){
 let r=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
 let o=await r.json();if(!r.ok)throw Error(o.error);return o}
+function buildPlan(d){
+ const title=d.issue.title, steps=[];
+ if(d.label==='Feature request')return ['Confirm the current behaviour with a minimal example.','Write one acceptance criterion for the proposed change and check existing alternatives.'];
+ if(!d.checks.Steps)steps.push('Ask for minimal steps and a sanitised example before testing.');
+ if(/\bupload/i.test(title)){
+   steps.push('Use two non-sensitive files of the same type. Compare a small control file with the reported size on one setup.');
+ }else if(/\bcsv\b/i.test(title)){
+   steps.push('Export a test row containing both ASCII and accented text. Compare the raw file with the displayed values.');
+ }else{
+   steps.push('Record the OS, application build and settings. Repeat the reported steps with a safe test case.');
+ }
+ if(d.label==='Possible regression'){
+   steps.push('Compare the last working build with the reported build using identical inputs and settings.');
+   if(/remote/i.test(title))steps.push('Record client and host versions separately. Change one side at a time and check whether the connection remains writable.');
+ }
+ const idx=d.citations[0] || d.refs.findIndex(r=>r.phrase_match || r.pattern?.length || r.errors?.length || r.score>=45)+1;
+ const ref=d.refs[idx-1];
+ if(ref && !ref.conflict){
+   for(const [field,a,b] of ref.differences||[]){
+     steps.push('Compare '+field+' '+a+' with '+b+' from ['+idx+']. Keep other variables fixed and restore the baseline afterwards.');
+   }
+ }
+ if(d.label==='Environment difference')steps.push('Run the same test in the working and failing setups. Isolate one difference per run.');
+ steps.push('Record expected and actual results for each run'+(d.phrase?' and check for “'+d.phrase+'”':'')+'. Remove sensitive details from logs.');
+ return steps;
+}
+function renderReview(d){
+ if(!d.review)d.review={action:'pending',override:'',note:'',draft:d.reply,plan:buildPlan(d).map(step=>({step,checked:false}))};
+ const state=d.review;
+ $('reply').value=state.draft;
+ $('choice').value=state.action;
+ $('replacement').value=state.override;
+ $('note').value=state.note;
+ $('planTitle').textContent=d.label==='Feature request'?'Validation plan':'Reproduction plan';
+ function count(){put('progress',state.plan.filter(t=>t.checked).length+' / '+state.plan.length)}
+ $('steps').replaceChildren(...state.plan.map(task=>{
+   const label=node('label','','task'),box=node('input','');
+   box.type='checkbox';box.checked=task.checked;
+   box.onchange=()=>{task.checked=box.checked;count()};
+   label.append(box,node('span',task.step));return label
+ }));
+ count();updateDecision()
+}
+function updateDecision(){
+ if(!last)return;
+ const state=last.review;
+ state.action=$('choice').value;
+ const override=state.action==='override';
+ $('replacement').hidden=!override;
+ state.override=override?$('replacement').value:'';
+ if(!override)$('replacement').value='';
+ state.finalLabel=override?state.override||null:state.action==='accept'?last.label:null;
+ put('resolution',({pending:'Awaiting review',accept:'Accepted · '+last.label,reject:'Rejected · no label',override:state.override?'Changed to '+state.override:'Choose another label'})[state.action]);
+}
+$('choice').onchange=updateDecision;
+$('replacement').onchange=updateDecision;
+$('note').oninput=()=>{if(last)last.review.note=$('note').value};
+$('reply').oninput=()=>{if(last)last.review.draft=$('reply').value};
+function exportReview(){
+ return {...last,url:source,originalDraft:last.reply,reply:$('reply').value,verified:false}
+}
 function draw(d){
 last=d; $('output').hidden=false;resultHead(d);
 for(let k of ['label','reason'])put(k,d[k]);
@@ -622,7 +695,7 @@ put('kind','Proposed change' in d.checks?'Proposal details':'Report details');
 let n=Object.values(d.checks).filter(Boolean).length;put('count',n+' / 5 detected');
 $('checks').replaceChildren(...Object.entries(d.checks).map(([k,v])=>node('span',(v?'✓ ':'? ')+k,'badge '+(v?'ok':'warn'))));
 $('questions').replaceChildren(...d.questions.map(q=>node('li',q)));
-$('reply').value=d.reply;put('num',d.refs.length+(d.refs.length===1?' source':' sources'));$('refs').replaceChildren();
+renderReview(d);put('num',d.refs.length+(d.refs.length===1?' source':' sources'));$('refs').replaceChildren();
 if(d.tavily && d.status.Tavily==='OK'){
 const info=d.tavily, box=node('details','');
 box.append(node('summary','Tavily · '+info.returned+' HTTPS results · '+info.retained+' retained'));
@@ -679,7 +752,11 @@ $('sample').onchange=fill;
 for(let k of ['repo','title','body'])$(k).oninput=()=>{$('sample').value='';invalidate()};
 $('url').oninput=()=>{invalidate();put('status','Click Import to load this URL before analysing.')};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('reply').value);put('copy','Copied ✓');setTimeout(()=>put('copy','Copy reply'),1700)}catch{$('reply').select();put('copy','Press Ctrl+C')}};
-$('save').onclick=()=>{if(!last)return;let a=node('a','');a.download='buglens-review.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({...last,url:source,reply:$('reply').value,verified:false},null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('save').onclick=()=>{if(!last)return;
+if(last.review.action==='override'&&(!last.review.finalLabel || last.review.finalLabel===last.label)){
+ pane(2);put('resolution','Choose a different label or accept the suggestion.');$('replacement').focus();return
+}
+let a=node('a','');a.download='buglens-review.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({...last,url:source,reply:$('reply').value,verified:false},null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 const recent=[];
 function remember(d){
 recent.unshift({d,source,mode:$('mode').value,sample:$('sample').value});recent.splice(8);
