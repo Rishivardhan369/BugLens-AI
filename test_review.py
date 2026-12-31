@@ -110,3 +110,30 @@ class RegressionReview(TestCase):
         self.assertNotIn('last worked',r['reply'])
     def test_no_version_boundary(self):
         self.assertIsNone(b.regression('Version 1.2.3 on Windows',''))
+
+class IndependentTavily(TestCase):
+    @patch.object(b,'keys',return_value=('','test'))
+    def test_web_only(self,_):
+        with patch.object(b,'request',return_value={'results':[dict(url='https://example.org/doc',title='Export docs')]}) as call:
+            r=b.triage(dict(web=True,title='Export issue',body='do not send my body'))
+            self.assertEqual(call.call_count,1)
+            self.assertEqual(call.call_args.args[0],'https://api.tavily.com/search')
+            self.assertNotIn('do not send',str(call.call_args))
+            self.assertEqual(r['mode'],'Local rules')
+            self.assertEqual(r['refs'][0]['provider'],'Tavily')
+            self.assertEqual(r['tavily']['retained'],1)
+            self.assertNotIn('Nebius',r['status'])
+    @patch.object(b,'keys',return_value=('nebius','test'))
+    def test_failure_no_nebius(self,_):
+        with patch.object(b,'request',side_effect=TimeoutError) as call:
+            r=b.triage(dict(web=True,title='Export issue'))
+            self.assertEqual(call.call_count,1)
+            self.assertNotEqual(r['status']['Tavily'],'OK')
+            self.assertNotIn('Nebius',r['status'])
+    @patch.object(b,'keys',return_value=('',''))
+    def test_no_key(self,_):
+        with self.assertRaisesRegex(ValueError,'TAVILY_API_KEY'):
+            b.triage(dict(web=True,title='test'))
+    def test_no_sample(self):
+        with self.assertRaises(ValueError):
+            b.triage(dict(web=True,title='test',sample='export'))

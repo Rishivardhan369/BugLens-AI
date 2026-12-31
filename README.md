@@ -53,3 +53,17 @@ Compare the text clues side by side. An error name like ValueError can have unre
 
 ## GitHub request errors
 A 403 can have different causes. Inspect the message in the app and observe any retry time. GitHub requests use a short in-memory cache and pause on a server cooldown. To use authentication, optionally set BUGLENS_GITHUB_TOKEN in your local .env to a fine-grained token restricted to read-only public resources. Never use a token with private repository access or write permissions. Restart the app after changing .env. Do not share secrets or include them in screenshots. Redirects from GitHub are disabled. Use current repository names.
+
+## Round 2 · Sponsor integration and verification
+
+**Nebius verification pending at packaging.** GitHub retrieval has been demonstrated on real issues. Both partner calls are implemented. The automated tests simulate their responses. Live partner results require separate verification.
+
+### What runs
+- GitHub mode searches public issues and compares reported messages, versions and platforms locally.
+- Tavily + local rules uses the public issue title and repository to search for documentation and discussions through Tavily Search. It combines those results with GitHub candidates, excludes the current report, removes duplicate URLs and ranks excerpts. Source badges identify the retrieval service. A successful search may leave zero relevant sources. The draft uses Python rules. This mode never calls Nebius.
+- Live mode uses the same retrieval path. The server sends the reviewed report and selected excerpts to the configured Nebius Token Factory chat model. The prompt requests a classification, explanation, follow-up questions, draft reply and source numbers. The server checks the label and citation indices, then presents the draft for human review. A model error switches to labelled local rules. A valid source number alone does not establish that the cited text supports the claim.
+
+### Rehearsal
+Keep the existing GitHub token in the ignored .env file. Add TAVILY_API_KEY only if available and restart. Import a public issue first, then choose Tavily + local rules. Check Tavily status, retained sources and excerpts. Use Export review to preserve a redacted example after reviewing it for sensitive information. Once Nebius access is available, add NEBIUS_API_KEY and NEBIUS_MODEL, restart and choose Live. Confirm both services show OK and the engine reads Nebius. Disclose unavailable services and never label a simulated response as a live call.
+
+For VS Code #353796, ask whether #353668 has the same quoted symptom. Even with a matching message, the cause and affected versions remain unverified. No untrusted code runs, and no reply is posted.

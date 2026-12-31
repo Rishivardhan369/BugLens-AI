@@ -166,7 +166,7 @@ def evidence(title, sources, body=''):
         snippet=content[max(0,start-140):max(0,start-140)+520]
         exact=bool(phrase and normal(phrase) in normal(t+' '+snippet))
         a,b=terms(title),terms(t)
-        found.append(dict(title=t,url=u,text=snippet,phrase_match=exact,
+        found.append(dict(title=t,url=u,provider=s.get('provider','Sample'),text=snippet,phrase_match=exact,
                           overlap=sorted(a&b),score=round(100*len(a&b)/max(1,len(a|b)))))
     current=signals(body)
     for r in found:
@@ -271,13 +271,16 @@ def triage(d):
     title,body,repo=[clean(d.get(k,'')).strip()[:n] for k,n in [('title',200),('body',6000),('repo',120)]]
     github=d.get('github') is True
     if github and not repo: raise ValueError('Import an issue or enter owner/repo to search GitHub.')
-    if (github or d.get('live')) and d.get('sample'):
+    web=d.get('web') is True
+    if (web or github or d.get('live')) and d.get('sample'):
         raise ValueError('Use a public GitHub issue or enter a custom report for live analysis.')
     if not title: raise ValueError('Enter an issue title.')
     if repo and not re.fullmatch(r'[\w-]+/[\w.-]+',repo): raise ValueError('Repository should look like owner/project.')
     issue=dict(title=title,body=body,repo=repo)
     live=d.get('live') is True
     nb,tv=keys()
+    if web and live: raise ValueError('Choose one analysis mode.')
+    if web and not tv: raise ValueError('Add TAVILY_API_KEY and restart.')
     if live and not (nb and tv): raise ValueError('Configure both API keys first.')
     sources=[]; status={}; searches=[]
     phrase=symptom(title)
@@ -290,7 +293,7 @@ def triage(d):
         except Exception as exc:
             status[name]=str(exc) if isinstance(exc,GithubProblem) else 'HTTP '+str(exc.code) if isinstance(exc,HTTPError) else 'Failed or invalid response'
             return default
-    if live or github:
+    if web or live or github:
         if repo:
             def related():
                 words=sorted(terms(title),key=lambda w:(-len(w),w))[:3]
@@ -300,7 +303,7 @@ def triage(d):
                     q='repo:'+repo+' is:issue '+query
                     searches.append(q)
                     hits=request('https://api.github.com/search/issues?'+urlencode(dict(q=q,per_page=10)))
-                    return [dict(title=x['title'],url=x['html_url'],content=x.get('body')) for x in hits['items']
+                    return [dict(provider='GitHub',title=x['title'],url=x['html_url'],content=x.get('body')) for x in hits['items']
                             if x['html_url'].lower().rstrip('/')!=original]
                 if phrase:
                     matches=lookup('"'+phrase+'"')
@@ -308,13 +311,14 @@ def triage(d):
                 if not words: raise ValueError('No search keywords')
                 return lookup(' '.join(words))
             sources+=attempt('GitHub',related,[])
-    if live:
+    if live or web:
         def search():
             data=dict(query=(repo+' '+title+' documentation github issues')[:300],max_results=5,search_depth='basic')
             results=request('https://api.tavily.com/search',data,tv)['results']
             if not isinstance(results,list): raise ValueError()
-            return results
-        sources+=attempt('Tavily',search,[])
+            return [dict(x,provider='Tavily') for x in results if isinstance(x,dict) and isinstance(x.get('url'),str) and x['url'].startswith('https://')]
+        pages=attempt('Tavily',search,[])
+        sources+=pages
     elif not github and d.get('sample')=='export':
         sources=[dict(title='CSV export drops accented names on Windows',content='Fictional issue #78 · Export replaces accented letters with question marks in version 2.3.0. The same file worked on Linux.'),
                  dict(title='Blank cells after CSV export',content='Fictional issue #62 · Only empty numeric cells were affected. No character encoding problem reported.')]
@@ -325,6 +329,9 @@ def triage(d):
         keep=[r for r in refs if r['phrase_match'] or r['errors'] or r['score']>=45]
         excluded=len(refs)-len(keep)
         refs=keep
+    coverage=None
+    if web or live:
+        coverage=dict(returned=len(pages),retained=sum(x['provider']=='Tavily' for x in refs))
     result=attempt('Nebius',lambda:ai(issue,refs,nb),None) if live else None
     mode='Nebius' if result else 'Local rules'
     fields=checklist(title,body)
@@ -332,7 +339,7 @@ def triage(d):
         fields=request_fields(title,body)
     elif result and proposal(title,body) and result['label'] in ('Possible bug','Environment difference'):
         fields=scan(body)
-    return dict(issue=issue,refs=refs,checks=fields,status=status,mode=mode,searches=searches,excluded=excluded,phrase=phrase,
+    return dict(issue=issue,tavily=coverage,refs=refs,checks=fields,status=status,mode=mode,searches=searches,excluded=excluded,phrase=phrase,
                 **(result or local(title,body,refs)))
 
 PAGE=r"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -376,7 +383,7 @@ body.dark{background:#101828;color:#e1e8fa;color-scheme:dark}
 .dark #status{color:#ffc67a}
 </style>
 <header><nav><div class="logo"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10" cy="10" r="7.5"/><path d="M16 16l6 6M7 10l2 2 4-4"/></svg></div><strong class="brand">BugLens AI</strong><small> / &nbsp; Maintainer workspace</small><span class="badge right ok">Read-only</span><button id="dark" style="padding:5px 9px">Dark</button></nav></header>
-<main><div class="row hero"><div><h1>Issue review desk</h1><p class="muted">Compare reports, check the evidence and prepare a reply.</p></div><select id="mode" class="right" aria-label="Analysis mode"><option value="demo">Local demo</option><option value="github">GitHub · no AI keys</option><option value="live">Live · Nebius + Tavily</option></select></div>
+<main><div class="row hero"><div><h1>Issue review desk</h1><p class="muted">Compare reports, check the evidence and prepare a reply.</p></div><select id="mode" class="right" aria-label="Analysis mode"><option value="demo">Local demo</option><option value="github">GitHub · no AI keys</option><option value="web">Tavily + local rules</option><option value="live">Live · Nebius + Tavily</option></select></div>
 <div class="grid"><div>
 <details id="tray" open><summary>Browse open GitHub issues</summary>
 <div class="row"><input class="flex" aria-label="Repository name" id="browse" placeholder="owner/repo" value="pallets/flask"><button id="load">Load issues</button></div>
@@ -389,7 +396,7 @@ body.dark{background:#101828;color:#e1e8fa;color-scheme:dark}
 <button id="run" class="primary">Analyse issue &nbsp; →</button><small id="notice"></small><div role="status" id="status"></div>
 </article>
 <details><summary>Recent reviews · this tab</summary><div id="past"></div><small>Last eight results. Opening one replaces the current draft. Refresh to clear.</small></details>
-<details id="setup"><summary>Connect Nebius and Tavily</summary><p id="keyinfo"></p><p>In the folder containing buglens.py, create a plain text file named <code>.env</code> with these two lines. Replace the placeholders locally and restart the app.</p><pre>NEBIUS_API_KEY=your_key
+<details id="setup"><summary>Connect Nebius and Tavily</summary><p id="keyinfo"></p><p>In the folder containing buglens.py, create a plain text file named <code>.env</code> and keep your existing GitHub token. Add only keys you have. Tavily + local rules requires just the Tavily key. Restart after saving.</p><pre>NEBIUS_API_KEY=your_key
 TAVILY_API_KEY=your_key</pre><p>Optional third line for your model ID<br><code>NEBIUS_MODEL=your_model_id</code></p><p>Keep this file private. Never commit it. Live requests may use provider credits.</p></details>
 </div>
 <div id="output" aria-live="polite">
@@ -405,11 +412,11 @@ const samples={
 export:['CSV export drops accented names','Version 2.3.1 on Windows 11.\n\nSteps to reproduce\n1. Create a contact named José.\n2. Export contacts to CSV.\n3. Open the file in a text editor.\n\nExpected: José\nActual: Jos?\nThe same export works on Linux.'],
 sync:['Sync fails after update','I updated yesterday and now sync fails.'],
 theme:['Theme resets on startup','Dark mode works on macOS but resets on Windows 11. Version 1.2.0. Steps: choose dark mode, close and reopen. Expected dark mode. Actual light mode.']};
-let last,source='',busy=false,ready=false;
+let last,source='',busy=false,tavilyReady=false,ready=false;
 function node(tag,s,cls=''){let el=document.createElement(tag);el.textContent=s;el.className=cls;return el}
 function invalidate(){last=null;$('output').hidden=true;put('status','Report changed. Analyse to update the review.')}
 function fill(){let a=samples[$('sample').value]||['',''];$('url').value=$('repo').value=source='';$('title').value=a[0];$('body').value=a[1];invalidate()}
-function notice(){put('notice',$('mode').value==='github'?'Searches GitHub with public issue keywords. Analysis runs locally.':$('mode').value==='live'?'Public data only. Sends the report to Nebius and search terms to Tavily and GitHub. Remove sensitive data first.':'Local rules only. Example sources are fictional. Import contacts GitHub.')}
+function notice(){put('notice',$('mode').value==='web'?'Sends the public title and repository to Tavily and searches GitHub when a repo is set. Local rules draft the reply. Nebius is off.':$('mode').value==='github'?'Searches GitHub with public issue keywords. Analysis runs locally.':$('mode').value==='live'?'Public data only. Sends the report to Nebius and search terms to Tavily and GitHub. Remove sensitive data first.':'Local rules only. Example sources are fictional. Import contacts GitHub.')}
 async function api(path,data){
 let r=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
 let o=await r.json();if(!r.ok)throw Error(o.error);return o}
@@ -421,14 +428,15 @@ put('kind','Proposed change' in d.checks?'Proposal details':'Report details');
 let n=Object.values(d.checks).filter(Boolean).length;put('count',n+' / 5 detected');
 $('checks').replaceChildren(...Object.entries(d.checks).map(([k,v])=>node('span',(v?'✓ ':'? ')+k,'badge '+(v?'ok':'warn'))));
 $('questions').replaceChildren(...d.questions.map(q=>node('li',q)));
-$('reply').value=d.reply;put('num',d.refs.length+' sources');$('refs').replaceChildren();
+$('reply').value=d.reply;put('num',d.refs.length+(d.refs.length===1?' source':' sources'));$('refs').replaceChildren();
+if(d.tavily && d.status.Tavily==='OK')$('refs').append(node('p','Tavily · '+d.tavily.returned+' HTTPS results · '+d.tavily.retained+' retained after ranking and filtering','muted'));
 for(let q of d.searches)$('refs').append(node('p','GitHub query · '+q,'muted'));
 if(d.excluded)$('refs').append(node('p','Filtered out '+d.excluded+' weak matches. Their excerpts lacked the quoted message, a shared error name or strong title overlap.','muted'));
 if(!d.refs.length)$('refs').append(node('p',d.status.GitHub==='OK'&&d.searches.length?'No supporting match retained. The original issue is excluded. Related reports may still exist.':'No supporting sources retrieved. Treat the suggestion as unverified.'));
 d.refs.forEach((r,i)=>{
 let s=node('section',''),a=node(r.url?'a':'strong','['+(i+1)+'] '+r.title);
 if(r.url){a.href=r.url;a.target='_blank';a.rel='noopener noreferrer'}
-s.append(a,node('p',r.text),node('span',r.score+'% title overlap','badge'));
+s.append(a,node('p',r.text),node('span',r.provider,'badge'),' ',node('span',r.score+'% title overlap','badge'));
 if(r.phrase_match)s.append(' ',node('span','Message found','badge ok'));
 if(d.citations.includes(i+1))s.append(' ',node('span','Used in suggestion','badge ok'));
 if(!r.url)s.append(' ',node('span','Fictional','badge warn'));
@@ -444,12 +452,13 @@ $('refs').append(s)
 async function act(importing=false){
 if(busy)return;
 if(!importing&&$('url').value.trim()!==source){put('status','Import the new URL first or select Custom issue.');return}
-let live=$('mode').value==='live';
+let live=$('mode').value==='live',web=$('mode').value==='web';
+if(!importing&&web&&!tavilyReady){$('setup').open=true;put('status','Add TAVILY_API_KEY locally and restart.');return}
 if(!importing&&live&&!ready){$('setup').open=true;put('status','Add your keys locally, then restart.');return}
 busy=true;invalidate();put('status',importing?'Reading GitHub…':live?'Searching sources and preparing a review…':'Analysing…');
 const controls=document.querySelectorAll('input,select,button,textarea');controls.forEach(e=>e.disabled=true);
 try{
-let d=await api(importing?'import':'analyse',{url:importing?$('url').value:source,live,github:$('mode').value==='github',repo:$('repo').value,title:$('title').value,body:$('body').value,sample:$('sample').value});
+let d=await api(importing?'import':'analyse',{url:importing?$('url').value:source,live,web,github:$('mode').value==='github',repo:$('repo').value,title:$('title').value,body:$('body').value,sample:$('sample').value});
 if(importing){source=d.url;for(let k of ['repo','title','body'])$(k).value=d[k];$('sample').value='';put('status','Imported. Review the report before analysing.')}
 else{draw(d);remember(d);put('status',Object.values(d.status).some(v=>v!=='OK')?'Partial result. Check the provider status under the suggestion.':'')}
 }catch(e){put('status',e.message)}finally{busy=false;controls.forEach(e=>e.disabled=false)}}
@@ -484,7 +493,7 @@ b.onclick=async()=>{if(busy)return;$('url').value=item.url;$('mode').value='gith
 $('inbox').append(b)}
 }catch(e){put('msg',e.message+' You can still select Custom issue in Local demo and paste a public report.')}finally{busy=false;$('load').disabled=false}
 };
-fill();notice();act();api('config',{}).then(d=>{ready=d.ready;put('keyinfo',d.message)}).catch(()=>put('keyinfo','Server unavailable.'));
+fill();notice();act();api('config',{}).then(d=>{ready=d.ready;tavilyReady=d.tavilyReady;put('keyinfo',d.message)}).catch(()=>put('keyinfo','Server unavailable.'));
 </script></html>"""
 
 class Desk(BaseHTTPRequestHandler):
@@ -510,7 +519,7 @@ class Desk(BaseHTTPRequestHandler):
             d=json.loads(self.rfile.read(size))
             if self.path=='/inbox': out=inbox(d['repo'].strip())
             elif self.path=='/config':
-                out=dict(ready=all(keys()),message=' · '.join(k+(' configured' if v else ' missing') for k,v in zip(['Nebius','Tavily'],keys())))
+                out=dict(tavilyReady=bool(keys()[1]),ready=all(keys()),message=' · '.join(k+(' configured' if v else ' missing') for k,v in zip(['Nebius','Tavily'],keys())))
             elif self.path=='/import': out=read_issue(d['url'])
             elif self.path=='/analyse': out=triage(d)
             else: return self.send(404,dict(error='Unknown route'))
