@@ -59,3 +59,10 @@ Click Evidence and show the two sources, then Reply. Explain that the fictional 
 Scroll down in Triage to show the reproduction plan. Leave unperformed checks unticked. Open Reply, change the classification to Possible bug and write “The reports describe different setups. I need a controlled comparison before linking them.” Edit the draft, then export the review. Show how the original suggestion and the maintainer decision remain separate.
 
 If asked about evaluation, run `python benchmark.py`. On 20 synthetic pairs the rules found eight of ten intended matches with four false alarms. Explain one mistake. Real-world accuracy needs a larger independent set of maintainer-labelled reports.
+
+## Verifying this revision
+
+1. Select Large file upload. In Triage check the reported steps and environment comparisons. Keep unperformed tasks unchecked.
+2. Open Reply, change the classification, add a note and edit one sentence. Click Export. Open the JSON and compare originalDraft, reply, review.finalLabel and review.note.
+3. Load the full VS Code issue for a fresh run. Click Edit report to inspect template comments. Use Tavily + local rules, then open Evidence. Explain which signals qualified each result. If none qualified, show the rejected results. Avoid quoting old counts as current.
+4. In combined mode an empty shortlist skips Nebius. A valid source number tells you which excerpt to inspect. It cannot prove the model interpreted it correctly.

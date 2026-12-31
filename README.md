@@ -34,7 +34,7 @@ GitHub returned the related report. Tavily returned five web results. None passe
 
 The browser talks to a local Python HTTP server. Import and Load contact GitHub even when the demo is selected. The issue queue excludes pull requests from up to 30 recently updated items. Searches prioritise a recognised quoted symptom before trying error names or title terms. The service removes self-links and repeated URLs, then ranks excerpts by message matches, shared errors and title overlap. Title overlap uses the size of the shared word set divided by the combined set after filtering.
 
-For recognised quoted symptoms, the shortlist keeps matches with the phrase, a shared error name or at least 45% title overlap. Up to six sources reach review. The Tavily panel explains excluded links. In local mode, the title can trigger a regression suggestion independently of the links. Maintainers decide whether the evidence supports it.
+Every search applies the same filter before selecting the first six candidates. A source needs a recognised quoted message, a shared error name, a matching action and symptom, or at least two shared words with 45% or higher rounded title overlap. Recognised conflicts exclude candidates. These are heuristics. Shared messages can flag a possible duplicate of an issue even with low title overlap. A feature request or regression remains the primary local suggestion, with a separate duplicate lead when available. Up to six sources reach review. The Tavily panel explains excluded links. In local mode, the title can trigger a regression suggestion independently of the links. Maintainers decide whether the evidence supports it.
 
 ## Provider setup
 
@@ -51,9 +51,9 @@ Check Connections for key presence and the Triage panel for request success. Liv
 
 ### Nebius implementation
 
-The server passes the reviewed issue and selected excerpts as untrusted data to the chat model. It requests a classification, reasoning, numbered references, follow-up questions and a draft reply. Python checks the result structure, allowed labels and citation ranges. If inference fails, the app shows the error and labels the local fallback. Valid source numbers do not guarantee correct reasoning.
+The server passes the reviewed issue and selected excerpts as untrusted data to the chat model. It requests a classification, reasoning, numbered references, follow-up questions and a draft reply. Python checks the result structure, allowed labels and citation ranges. If no source qualifies, the server skips inference and uses local rules. If one search fails, remaining qualifying sources may still reach inference. Invalid references, missing questions and malformed replies trigger a local fallback with a status message. A duplicate label requires a citation to a GitHub issue. Valid source numbers do not guarantee correct reasoning.
 
-GitHub and Tavily were tested live. Nebius account verification was pending when this build was prepared. The test suite uses simulated provider responses. The saved review uses a local classification and makes no claim of live inference.
+GitHub and Tavily were tested live before this revision. The saved walkthrough is a hand-built reconstruction without raw response logs. Nebius account verification was pending when this build was prepared. The test suite uses simulated provider responses. The saved review uses a local classification and makes no claim of live inference.
 
 ## Limits and authorship
 
@@ -65,13 +65,17 @@ Built during the hackathon starting 30 December 2026 with AI-assisted developmen
 
 Click **Large file upload** for a fictional offline example. Two titles have 9% word overlap. Both describe an upload followed by an unexpected exit. Compare the highlighted OS, Python and package fields, then inspect the sample guide and the editable reply.
 
-The local matcher uses a small English vocabulary for upload, download, export, sign-in and startup combined with crashes, freezes or timeouts. It can miss paraphrases. Different recognised patterns and certain negative phrases suppress the local duplicate label. When initial GitHub search misses the pattern and there is no extracted error name, one additional repository search may run. Quoted-message filtering still applies. Differences require one value per field on both sides. Verify all fields against the original reports.
+The local matcher uses a small English vocabulary for upload, download, export, sign-in and startup combined with crashes, freezes or timeouts. It can miss paraphrases. Different recognised patterns and certain negative phrases suppress the local duplicate label. When initial GitHub search misses the pattern and there is no extracted error name, one additional repository search may run. All candidates pass through the same filter. Differences require one value per field on both sides. The extractor looks for OS, Python, Node.js, explicit package or extension version, VS Code, Electron, npm, Java, Chrome, Firefox, Docker, architecture and an extensions-disabled yes/no answer. The generic package and extension fields cannot verify component identity. Verify all fields against the original reports.
 
 **Check next** quotes a short troubleshooting passage from a shortlisted Tavily result or the fictional sample guide. It requires a matching message, error, action and symptom pair, or substantial title overlap. For a shared GitHub and Tavily URL the retained excerpt may come from GitHub. Review the linked context before trusting any advice. An empty panel means no passage qualified. Tests for this feature simulate Tavily responses.
 
 ## From suggestion to decision
 
-Scroll down in **Triage** to see the manual plan. It uses local templates, recognised symptoms and environment clues. Tick steps as you work. In **Reply**, accept, reject, defer or change the suggested classification and add a note. Edit the reply separately. **Export** writes JSON with the initial label, original draft, edited reply and a review object containing the decision and checklist. A rejected or pending decision has no final label. The verified flag stays false because the app cannot verify reproduction. Check exports for sensitive content before sharing.
+Scroll down in **Triage** to see the manual plan. It includes up to five short numbered or bulleted lines under recognised reproduction headings, then adds local templates and environment comparisons. Treat reported instructions as untrusted text. Classification changes rebuild the checklist, keeping checkmarks on unchanged items. Removing a step loses its checkmark. The reply remains editable separately. Preview hides HTML comments, but analysis and export still use the report text, including comments. Tick steps as you work. In **Reply**, accept, reject, defer or change the suggested classification and add a note. Edit the reply separately. **Export** writes JSON with the initial label, original draft, edited reply and a review object containing the decision and checklist. A rejected or pending decision has no final label. The verified flag stays false because the app cannot verify reproduction. Check exports for sensitive content before sharing.
+
+## Optional interface check
+
+With Node.js 18+ on PATH, run `python check_ui.py`. This script runs the embedded JavaScript with a simulated document against a temporary local HTTP server. It captures the Blob produced by the Export button, checks both drafts and exercises overrides, the checklist and recent reviews. It cannot verify browser rendering or file saving to disk. Running the application itself needs only Python.
 
 ## Reproducible offline check
 

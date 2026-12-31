@@ -114,8 +114,8 @@ class RegressionReview(TestCase):
 class IndependentTavily(TestCase):
     @patch.object(b,'keys',return_value=('','test'))
     def test_web_only(self,_):
-        with patch.object(b,'request',return_value={'results':[dict(url='https://example.org/doc',title='Export docs')]}) as call:
-            r=b.triage(dict(web=True,title='Export issue',body='do not send my body'))
+        with patch.object(b,'request',return_value={'results':[dict(url='https://example.org/doc',title='CSV export docs')]}) as call:
+            r=b.triage(dict(web=True,title='CSV export issue',body='do not send my body'))
             self.assertEqual(call.call_count,1)
             self.assertEqual(call.call_args.args[0],'https://api.tavily.com/search')
             self.assertNotIn('do not send',str(call.call_args))
