@@ -186,6 +186,56 @@ def audit_web(title,original,sources,refs,query):
     return dict(query=query,rows=rows,returned=len(rows),
                 retained=sum('Tavily' in r['provider'] for r in refs))
 
+# Conservative title rules. Each match needs both an action and a failure.
+ACTIONS = {
+    'upload': r'upload(?:s|ed|ing)?',
+    'download': r'download(?:s|ed|ing)?',
+    'export': r'export(?:s|ed|ing)?',
+    'sign in': r'log[ -]?in|sign[ -]?in|logging in|signing in',
+    'startup': r'startup|launch(?:ing)?|start up',
+}
+FAILURES = {
+    'crash': r'crash(?:es|ed|ing)?|quits? unexpectedly|closes? unexpectedly|force closes?|causes? (?:the )?(?:app|application) to close',
+    'freeze': r'freezes?|hangs?|stops? responding|unresponsive',
+    'timeout': r'timeouts?|tim(?:es|ed|ing) out',
+}
+
+def negative(title):
+    return re.search(r"\b(?:never|without|no|not|doesn't|prevent|fix(?:ed)?|avoid)\b",title,re.I)
+
+def fingerprint(title):
+    if negative(title):
+        return ()
+    def hits(patterns):
+        return [name for name,pattern in patterns.items() if re.search(r'\b(?:'+pattern+r')\b', title,re.I)]
+    action, failure = hits(ACTIONS), hits(FAILURES)
+    return (action[0],failure[0]) if len(action)==len(failure)==1 else ()
+
+def environment(text):
+    fields = {
+        'OS': r'\b(?:Windows(?: 10| 11)?|Linux|(?:Ubuntu|macOS|Android|iOS|Fedora)(?: +\d+(?:\.\d+)*)?)\b',
+        'Python': r'\bPython(?: version)?[ :=-]*v?(\d+\.\d+(?:\.\d+)?)\b',
+        'Node.js': r'\bNode(?:\.js)?(?: version)?[ :=-]*v?(\d+\.\d+(?:\.\d+)?)\b',
+        'Package': r'\bpackage(?: version)?[ :=-]*v?(\d+\.\d+(?:\.\d+)?)\b',
+    }
+    out={}
+    for key,pattern in fields.items():
+        values = dict((v.casefold(),v) for v in re.findall(pattern,text,re.I))
+        if len(values)==1:
+            out[key]=next(iter(values.values()))
+    return out
+
+def investigate(r):
+    # Extract a short published passage. Do not generate commands from snippets.
+    if r['conflict'] or r['provider'] not in ('Tavily','Sample guide','GitHub + Tavily') or not (
+            r['phrase_match'] or r['errors'] or r['pattern'] or
+            (r['score']>=45 and len(r['overlap'])>=2)):
+        return ''
+    for line in re.split(r'(?<=[.!?])\s+|\n',r['text']):
+        if 12<=len(line)<=240 and not re.search(r'https?://|[<>$`]|\b(?:sudo|curl|powershell|run|execute|disable|delete|ignore|password|token)\b',line,re.I) and re.search(r'\b(?:workaround|fixed in|upgrade to|resolved in|check|verify|limit|resolution)\b',line,re.I):
+            return line.strip()
+    return ''
+
 def evidence(title, sources, body=''):
     found=[]
     seen=set()
@@ -204,12 +254,21 @@ def evidence(title, sources, body=''):
         found.append(dict(title=t,url=u,provider=s.get('provider','Sample'),text=snippet,phrase_match=exact,
                           overlap=sorted(a&b),score=round(100*len(a&b)/max(1,len(a|b)))))
     current=signals(body)
+    env=environment(title+' '+body)
+    signature=fingerprint(title)
     for r in found:
         other=signals(r['title']+' '+r['text'])
         r['compare']=list(zip(['Versions','Platforms','Errors'],current,other))
+        candidate=fingerprint(r['title'])
+        r['pattern']=list(signature) if signature and signature==candidate else []
+        r['conflict']=bool((signature and candidate and signature!=candidate) or
+                           (signature and negative(r['title'])) or (candidate and negative(title)))
+        target=environment(r['title']+' '+r['text'])
+        r['differences']=[(k,v,target[k]) for k,v in env.items() if k in target and v.casefold()!=target[k].casefold()]
         # Shared error names are a lead even when reporters use different wording.
         r['errors']=sorted((set(current[2].split(', ')) & set(other[2].split(', ')))-{'—'})
-    return sorted(found,key=lambda s: (-s['phrase_match'],-bool(s['errors']),-s['score']))[:6]
+        r['lead']=investigate(r)
+    return sorted(found,key=lambda s: (-s['phrase_match'],-bool(s['errors']),-bool(s['pattern']),-s['score']))[:6]
 
 FIELDS={'Environment':r'windows|linux|macos|ubuntu|android|ios\b|fedora',
         'Version':r'\b\d+\.\d+','Steps':r'steps|reproduce|1[.)] |first,',
@@ -258,7 +317,7 @@ def local(title,body,refs):
     if change: return change
     checks=scan(body)
     missing=[q for q,k in zip(QUESTIONS,checks) if not checks[k]]
-    match=next((i for i,r in enumerate(refs) if (r['score']>=45 or r.get('errors')) and (re.fullmatch(r'https://github\.com/[^/]+/[^/]+/issues/\d+',r['url']) or not r['url'])),None)
+    match=next((i for i,r in enumerate(refs) if not r.get('conflict') and (r['score']>=45 or r.get('errors') or r.get('pattern')) and r.get('provider')!='Sample guide' and (re.fullmatch(r'https://github\.com/[^/]+/[^/]+/issues/\d+',r['url']) or not r['url'])),None)
     label='Needs details' if missing else 'Possible bug'
     reason='The report contains basic reproduction details. A maintainer still needs to verify the behaviour.'
     if missing: reason='Some details needed to reproduce this issue may be missing.'
@@ -270,9 +329,16 @@ def local(title,body,refs):
         reason='Similar wording in source '+str(match+1)+'. Compare versions and steps before linking these issues.'
         r=refs[match]
         clue='Shared error name '+', '.join(r['errors']) if r.get('errors') else 'Shared title words: '+', '.join(r['overlap'])
+        if r.get('pattern'):
+            clue='Shared action and symptom · '+' + '.join(r['pattern'])
         reason=clue+' (source '+str(match+1)+'). The underlying cause is unverified.'
+        if r.get('differences'):
+            field,left,right=r['differences'][0]
+            prefix='' if field=='OS' else field+' '
+            missing.insert(0,f'With the same file and settings, does the result change between {prefix}{left} and {right}?' if 'upload' in r.get('pattern',[]) else
+                           f'Does the result change between {prefix}{left} and {right} with other settings held constant?')
         for field,left,right in r.get('compare',[]):
-            if field=='Versions' and left!=right and '—' not in (left,right):
+            if field=='Versions' and ',' not in left+right and left!=right and not any(k!='OS' for k,_,_ in r.get('differences',[])) and '—' not in (left,right):
                 missing.insert(0,'Does the same behaviour occur in both '+left+' and '+right+'?')
     ask=missing[:2] or ['Can you share a minimal example with any private data removed?']
     return dict(label=label,reason=reason,questions=ask,reply='Thanks for reporting this! '+' '.join(ask),
@@ -344,10 +410,15 @@ def triage(d):
                     matches=lookup('"'+phrase+'"')
                     if matches or not words: return matches
                 if not words: raise ValueError('No search keywords')
-                return lookup(' '.join(words))
+                hits=lookup(' '.join(words))
+                signature=fingerprint(title)
+                if signature and error=='—' and not any(fingerprint(h['title'])==signature for h in hits):
+                    # One broader same-repository lookup for alternate wording.
+                    hits+=attempt('GitHub expanded',lambda:lookup(signature[0].split()[0]+' in:title'),[])
+                return hits
             sources+=attempt('GitHub',related,[])
     if live or web:
-        query=(repo+' "'+phrase+'" troubleshooting documentation' if phrase else repo+' '+title+' documentation github issues').strip()[:300]
+        query=(repo+' "'+phrase+'" troubleshooting documentation' if phrase else repo+' '+title+' troubleshooting documentation workaround').strip()[:300]
         def search():
             data=dict(query=query,max_results=5,search_depth='basic')
             results=request('https://api.tavily.com/search',data,tv)['results']
@@ -355,6 +426,12 @@ def triage(d):
             return [dict(x,provider='Tavily') for x in results if isinstance(x,dict) and isinstance(x.get('url'),str) and x['url'].startswith('https://')]
         pages=attempt('Tavily',search,[])
         sources+=pages
+    elif not github and d.get('sample')=='upload':
+        sources=[
+            dict(title='Uploading a 100 MB document causes the app to close',
+                 content='Fictional issue #91 · Ubuntu 22.04, Python 3.10, package 2.3.0. Smaller files work.'),
+            dict(provider='Sample guide',title='Troubleshooting upload crashes',
+                 content='Fictional guide · Check the configured upload limit and compare files just below and above it.')]
     elif not github and d.get('sample')=='export':
         sources=[dict(title='CSV export drops accented names on Windows',content='Fictional issue #78 · Export replaces accented letters with question marks in version 2.3.0. The same file worked on Linux.'),
                  dict(title='Blank cells after CSV export',content='Fictional issue #62 · Only empty numeric cells were affected. No character encoding problem reported.')]
@@ -368,6 +445,9 @@ def triage(d):
     coverage=None
     if web or live:
         coverage=audit_web(title,original,pages,refs,query)
+        for ref in refs:
+            if ref['provider']=='GitHub + Tavily':
+                ref['lead']=investigate(ref)
     result=attempt('Nebius',lambda:ai(issue,refs,nb),None) if live else None
     mode='Nebius' if result else 'Local rules'
     fields=checklist(title,body)
@@ -480,9 +560,10 @@ dialog{width:min(460px,94vw);color:var(--ink);background:var(--base);border:1px 
 <button id="replay"><small>Saved review / 31 Dec</small>VS Code #353796<br>Read-only remote sessions</button>
 <div class="group">Local examples</div>
 <button class="example selected" id="exexport"><svg><use href="#issue"/></svg>CSV export</button>
+<button class="example" id="exupload"><svg><use href="#issue"/></svg>Large file upload</button>
 <button class="example" id="exsync"><svg><use href="#issue"/></svg>Missing details</button>
 <button class="example" id="extheme"><svg><use href="#issue"/></svg>Environment difference</button>
-<select hidden id="sample" aria-label="Example"><option value="export">CSV</option><option value="sync">Sync</option><option value="theme">Theme</option><option value="">Custom</option></select>
+<select hidden id="sample" aria-label="Example"><option value="export">CSV</option><option value="upload">Upload</option><option value="sync">Sync</option><option value="theme">Theme</option><option value="">Custom</option></select>
 <div class="group">Recent reviews · this tab</div><div id="past"></div></aside>
 <article id="editor">
 <div class="bar">Issue <button id="case" class="bare end">Load VS Code #353796 ↗</button></div>
@@ -504,7 +585,7 @@ dialog{width:min(460px,94vw);color:var(--ink);background:var(--base);border:1px 
 <div id="output" class="inside" aria-live="polite">
 <div id="summaryPane"><div id="savedNote" hidden>Saved result · 31 Dec 2026 · original run metrics</div><div class="row wrap"><span class="mono" id="engine"></span><span class="end" id="log"></span></div>
 <h2 id="label"></h2><p id="reason"></p>
-<button id="lead"></button><div id="contrast"></div>
+<button id="lead"></button><div id="contrast"></div><div id="guidance"></div>
 <div class="sub"><div class="row"><h3 id="kind">Report details</h3><span class="end" id="count"></span></div>
 <div id="checks"></div><small>Keyword checks only. No code executed or bug reproduced.</small></div>
 <div class="sub"><h3>Follow-up questions</h3><ul id="questions"></ul></div>
@@ -521,6 +602,7 @@ NEBIUS_MODEL=your_model_id</pre><p>Never commit this file. Use only public repor
 
 const $=id=>document.getElementById(id),put=(id,s)=>$(id).textContent=s;
 const samples={
+upload:['Application crashes when uploading large files','Windows 11 · Python 3.12 · Package 2.3.1\\n\\nSteps to reproduce\\n1. Select a 100 MB document.\\n2. Click Upload.\\n\\nExpected: Upload completes.\\nActual: The application closes. A 5 MB file works.'],
 export:['CSV export drops accented names','Version 2.3.1 on Windows 11.\n\nSteps to reproduce\n1. Create a contact named José.\n2. Export contacts to CSV.\n3. Open the file in a text editor.\n\nExpected: José\nActual: Jos?\nThe same export works on Linux.'],
 sync:['Sync fails after update','I updated yesterday and now sync fails.'],
 theme:['Theme resets on startup','Dark mode works on macOS but resets on Windows 11. Version 1.2.0. Steps: choose dark mode, close and reopen. Expected dark mode. Actual light mode.']};
@@ -565,6 +647,9 @@ if(d.label==='Possible regression' && r.phrase_match && d.mode==='Local rules')
 s.append(node('p','This excerpt contains the reported message. Check the affected builds before concluding that the cause is shared.'));
 if(d.citations.includes(i+1))s.append(' ',node('span','Used in suggestion','badge ok'));
 if(!r.url)s.append(' ',node('span','Fictional','badge warn'));
+if(r.conflict)s.append(node('p','Different action, symptom or negative wording. Check before linking.','warn'));
+if(r.pattern?.length)s.append(node('p','Shared pattern · '+r.pattern.join(' + '),'ok'));
+if(r.differences?.length)s.append(deltaTable(r));
 if(r.compare){
 let table=node('table',''),head=node('tr','');
 for(let h of ['Text clues','This report','Source '+(i+1)])head.append(node('th',h));
@@ -687,7 +772,28 @@ function excerpt(text,key){
  p.append((lo?'…':'')+text.slice(lo,start),node('mark',text.slice(start,start+key.length)),text.slice(start+key.length,hi)+(hi<text.length?'…':''));
  return p
 }
+function deltaTable(r){
+ const table=node('table',''),head=node('tr','');
+ for(const label of ['Differences','Report','Source'])head.append(node('th',label));
+ table.append(head);
+ for(const [field,left,right] of r.differences){
+   const tr=node('tr','');
+   tr.append(node('th',field),node('td',left),node('td',right,'warn'));table.append(tr)
+ }
+ return table
+}
 function comparison(d,r){
+ const box=$('guidance');box.replaceChildren();
+ if(r?.differences?.length && !r.conflict && (r.pattern?.length||r.phrase_match||r.errors?.length||r.score>=45)){
+   box.append(deltaTable(r),node('small','Text clues only. Change one variable at a time and repeat the same steps.'))
+ }
+ d.refs.forEach((item,i)=>{
+   if(!item.lead)return;
+   const block=node('div','','sub'),a=node(item.url?'a':'strong','['+(i+1)+'] '+item.title);
+   if(item.url){a.href=item.url;a.target='_blank';a.rel='noopener noreferrer'}
+   block.append(node('h3','Check next · '+item.provider),a,node('p',item.lead),node('small','Unverified excerpt. Check the source and affected version before acting.'));
+   box.append(block)
+ });
  $('contrast').replaceChildren();
  if(!r)return;
  let detail=node('div','','matchtext');
@@ -705,7 +811,7 @@ $('savedNote').hidden=!d.saved;
 $('run').hidden=!!d.saved;$('mode').hidden=!!d.saved;$('edit').hidden=!!d.saved;
 if(d.saved)put('notice','Select Import above to load the complete issue and start a new analysis.');
 showReport();pane(0);$('empty').hidden=true;$('save').hidden=false;
-let r=d.refs.find(x=>x.phrase_match)||d.refs[0];
+let r=d.refs[d.citations[0]-1]||d.refs.find(x=>x.phrase_match)||d.refs[0];
 $('lead').replaceChildren(node('small',r?(r.phrase_match?'Reported message found':'Related source')+' · '+r.provider+' ↗':'Inspect search results →'));
 comparison(d,r);
 if(r)$('lead').append(node('small',r.score+'% title overlap · inspect evidence →'));

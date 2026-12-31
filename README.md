@@ -60,3 +60,11 @@ GitHub and Tavily were tested live. Nebius account verification was pending when
 A keyword match can mistake an empty template field for a detail. Different symptoms can share error names. A version mentioned in a report may refer to another component. Human verification is essential. Functional tests do not establish classification accuracy.
 
 Built during the hackathon starting 30 December 2026 with AI-assisted development using Codex. See [the demo guide](DEMO.md) for the walkthrough and technical questions.
+
+## Comparing reports with different wording
+
+Click **Large file upload** for a fictional offline example. Two titles have 9% word overlap. Both describe an upload followed by an unexpected exit. Compare the highlighted OS, Python and package fields, then inspect the sample guide and the editable reply.
+
+The local matcher uses a small English vocabulary for upload, download, export, sign-in and startup combined with crashes, freezes or timeouts. It can miss paraphrases. Different recognised patterns and certain negative phrases suppress the local duplicate label. When initial GitHub search misses the pattern and there is no extracted error name, one additional repository search may run. Quoted-message filtering still applies. Differences require one value per field on both sides. Verify all fields against the original reports.
+
+**Check next** quotes a short troubleshooting passage from a shortlisted Tavily result or the fictional sample guide. It requires a matching message, error, action and symptom pair, or substantial title overlap. For a shared GitHub and Tavily URL the retained excerpt may come from GitHub. Review the linked context before trusting any advice. An empty panel means no passage qualified. Tests for this feature simulate Tavily responses.

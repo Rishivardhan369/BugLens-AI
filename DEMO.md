@@ -47,3 +47,9 @@ Explain the parts you actually worked on. Disclose Codex assistance. Be ready to
 
 **If connectivity fails**  
 Select Saved review. Say “This is an abridged replay of our 31 December test. It makes no new network requests.” Use the fictional CSV case to demonstrate a fresh offline analysis.
+
+## Optional 30-second offline example
+
+Select **Large file upload**. Say “These two fictional titles share only one word, uploading. Our rules recognise that the app closing unexpectedly and crashing describe a similar symptom. We flag a possible duplicate. Three environment details differ, so we would keep the file and software versions constant and change only the operating system. The guide gives us a second check, the upload size limit.”
+
+Click Evidence and show the two sources, then Reply. Explain that the fictional guide illustrates the interface. Use the saved VS Code review to explain what happened in the actual GitHub and Tavily test.
