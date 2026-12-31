@@ -137,3 +137,25 @@ class IndependentTavily(TestCase):
     def test_no_sample(self):
         with self.assertRaises(ValueError):
             b.triage(dict(web=True,title='test',sample='export'))
+
+class SearchAudit(TestCase):
+    @patch.object(b,'keys',return_value=('','test'))
+    def test_five_results(self,_):
+        report=RegressionReview.report
+        hit='https://github.com/microsoft/vscode/issues/353668'
+        pages=[dict(url=report['url']+'?test=1'),dict(url=hit+'#comment'),dict(url=hit),
+               dict(url='https://example.org/docs',title='remote client setup',content='context'),
+               dict(url='https://example.org/other',title='unrelated')]
+        responses=[dict(items=[dict(html_url=hit,title='Related',body='This connection is read-only')]),dict(results=pages)]
+        with patch.object(b,'request',side_effect=responses):
+            out=b.triage(dict(report,github=False,web=True))
+        self.assertEqual(len(out['refs']),1)
+        self.assertEqual(out['refs'][0]['provider'],'GitHub + Tavily')
+        audit=out['tavily']
+        self.assertEqual(audit['retained'],1)
+        self.assertEqual(audit['returned'],5)
+        self.assertIn('"This connection is read-only"',audit['query'])
+        self.assertEqual([x['reason'] for x in audit['rows']],['Original report','Also found by GitHub [1]','Repeated link','Background only','Below evidence threshold or rank cutoff'])
+    def test_untrusted_url(self):
+        row=b.audit_web('hello','',[dict(url='https://bad site/x')],[],'test')['rows'][0]
+        self.assertEqual(row['url'],'')

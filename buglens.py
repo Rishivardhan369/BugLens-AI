@@ -151,14 +151,49 @@ def regression(title,body):
     reason='The title reports a change since '+version+'. '+('Reported message: “'+phrase+'”. ' if phrase else '')+'A version boundary is a clue. The cause and first affected build remain unverified.'
     return dict(label='Possible regression',reason=reason,questions=questions,reply='Thanks for flagging this change since '+version+'. '+' '.join(questions),citations=[])
 
+def canonical(url):
+    base=url.split('#')[0].rstrip('/')
+    issue=re.match(r'^https://github\.com/([^/?]+/[^/?]+/issues/\d+)(?:\?.*)?$',base,re.I)
+    return 'https://github.com/'+issue[1].lower() if issue else base
+
+def audit_web(title,original,sources,refs,query):
+    # Each HTTPS result gets exactly one outcome. Only retained evidence reaches the AI.
+    rows=[]
+    seen=set()
+    kept={canonical(r['url']):i for i,r in enumerate(refs,1)}
+    keywords=terms(title)-{'github','issue','problem','using','since','with','this','that','only'}
+    for page in sources:
+        url=page['url']
+        key=canonical(url)
+        name=clean(page.get('title') or 'Untitled page')[:150]
+        valid=bool(re.fullmatch(r'https://[a-zA-Z0-9.-]+/[^\s]*',url))
+        excerpt=clean(page.get('content') or '')[:360]
+        shared=sorted(keywords & terms(name+' '+excerpt))
+        if not valid: why='Unsupported URL'
+        elif key==canonical(original): why='Original report'
+        elif key in seen: why='Repeated link'
+        elif key in kept:
+            index=kept[key]
+            why='Evidence ['+str(index)+']'
+            if refs[index-1]['provider']=='GitHub':
+                why='Also found by GitHub ['+str(index)+']'
+                refs[index-1]['provider']='GitHub + Tavily'
+        elif len(shared)>=2: why='Background only'
+        else: why='Below evidence threshold or rank cutoff'
+        seen.add(key)
+        rows.append(dict(title=name,reason=why,url=url if valid else '',
+                         excerpt=excerpt if why=='Background only' else '',shared=shared))
+    return dict(query=query,rows=rows,returned=len(rows),
+                retained=sum('Tavily' in r['provider'] for r in refs))
+
 def evidence(title, sources, body=''):
     found=[]
     seen=set()
     for s in sources:
         u=s.get('url','')
-        if u in seen or (u and not re.fullmatch(r'https://[a-zA-Z0-9.-]+/[^\s]*',u)):
+        if canonical(u) in seen or (u and not re.fullmatch(r'https://[a-zA-Z0-9.-]+/[^\s]*',u)):
             continue
-        if u: seen.add(u)
+        if u: seen.add(canonical(u))
         t=clean(s.get('title',''))[:170]
         content=clean(s.get('content') or '')
         phrase=symptom(title)
@@ -312,8 +347,9 @@ def triage(d):
                 return lookup(' '.join(words))
             sources+=attempt('GitHub',related,[])
     if live or web:
+        query=(repo+' "'+phrase+'" troubleshooting documentation' if phrase else repo+' '+title+' documentation github issues').strip()[:300]
         def search():
-            data=dict(query=(repo+' '+title+' documentation github issues')[:300],max_results=5,search_depth='basic')
+            data=dict(query=query,max_results=5,search_depth='basic')
             results=request('https://api.tavily.com/search',data,tv)['results']
             if not isinstance(results,list): raise ValueError()
             return [dict(x,provider='Tavily') for x in results if isinstance(x,dict) and isinstance(x.get('url'),str) and x['url'].startswith('https://')]
@@ -322,7 +358,7 @@ def triage(d):
     elif not github and d.get('sample')=='export':
         sources=[dict(title='CSV export drops accented names on Windows',content='Fictional issue #78 · Export replaces accented letters with question marks in version 2.3.0. The same file worked on Linux.'),
                  dict(title='Blank cells after CSV export',content='Fictional issue #62 · Only empty numeric cells were affected. No character encoding problem reported.')]
-    refs=evidence(title,[s for s in sources if isinstance(s,dict) and (not s.get('url') or s['url'].lower().split('#')[0].rstrip('/')!=original)],body)
+    refs=evidence(title,[s for s in sources if isinstance(s,dict) and (not s.get('url') or canonical(s['url'])!=canonical(original))],body)
     excluded=0
     if phrase:
         # Keep incidental keyword hits out of both the UI and the model prompt.
@@ -331,7 +367,7 @@ def triage(d):
         refs=keep
     coverage=None
     if web or live:
-        coverage=dict(returned=len(pages),retained=sum(x['provider']=='Tavily' for x in refs))
+        coverage=audit_web(title,original,pages,refs,query)
     result=attempt('Nebius',lambda:ai(issue,refs,nb),None) if live else None
     mode='Nebius' if result else 'Local rules'
     fields=checklist(title,body)
@@ -429,7 +465,17 @@ let n=Object.values(d.checks).filter(Boolean).length;put('count',n+' / 5 detecte
 $('checks').replaceChildren(...Object.entries(d.checks).map(([k,v])=>node('span',(v?'✓ ':'? ')+k,'badge '+(v?'ok':'warn'))));
 $('questions').replaceChildren(...d.questions.map(q=>node('li',q)));
 $('reply').value=d.reply;put('num',d.refs.length+(d.refs.length===1?' source':' sources'));$('refs').replaceChildren();
-if(d.tavily && d.status.Tavily==='OK')$('refs').append(node('p','Tavily · '+d.tavily.returned+' HTTPS results · '+d.tavily.retained+' retained after ranking and filtering','muted'));
+if(d.tavily && d.status.Tavily==='OK'){
+const info=d.tavily, box=node('details','');
+box.append(node('summary','Tavily · '+info.returned+' HTTPS results · '+info.retained+' unique links in evidence'));
+box.append(node('p','Query · '+info.query,'muted'),node('p','Background links are for manual review only. Only numbered sources can inform the suggestion.','muted'));
+for(const row of info.rows){
+let section=node('section',''),link=node(row.url?'a':'strong',row.title);
+if(row.url){link.href=row.url;link.target='_blank';link.rel='noopener noreferrer'}
+section.append(node('span',row.reason,'badge'),node('p',''),link);
+if(row.excerpt)section.append(node('p',row.excerpt),node('small','Shared terms · '+row.shared.join(', ')));
+box.append(section)}
+$('refs').append(box)}
 for(let q of d.searches)$('refs').append(node('p','GitHub query · '+q,'muted'));
 if(d.excluded)$('refs').append(node('p','Filtered out '+d.excluded+' weak matches. Their excerpts lacked the quoted message, a shared error name or strong title overlap.','muted'));
 if(!d.refs.length)$('refs').append(node('p',d.status.GitHub==='OK'&&d.searches.length?'No supporting match retained. The original issue is excluded. Related reports may still exist.':'No supporting sources retrieved. Treat the suggestion as unverified.'));
@@ -438,6 +484,8 @@ let s=node('section',''),a=node(r.url?'a':'strong','['+(i+1)+'] '+r.title);
 if(r.url){a.href=r.url;a.target='_blank';a.rel='noopener noreferrer'}
 s.append(a,node('p',r.text),node('span',r.provider,'badge'),' ',node('span',r.score+'% title overlap','badge'));
 if(r.phrase_match)s.append(' ',node('span','Message found','badge ok'));
+if(d.label==='Possible regression' && r.phrase_match && d.mode==='Local rules')
+s.append(node('p','This excerpt contains the reported message. Check the affected builds before concluding that the cause is shared.'));
 if(d.citations.includes(i+1))s.append(' ',node('span','Used in suggestion','badge ok'));
 if(!r.url)s.append(' ',node('span','Fictional','badge warn'));
 if(r.compare){
